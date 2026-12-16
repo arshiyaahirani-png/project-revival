@@ -20,7 +20,7 @@ const Scene = lazy(() => import("@/components/sim/Scene"));
 
 const TITLE = "ChronoHorizon — 3D Spacetime Simulator";
 const DESCRIPTION =
-  "Fly through the solar system in 3D and watch gravity bend time: live telemetry, gravity wells and a time-dilation lab for the planets and 13 famous stars, plus a stellar collapse sandbox.";
+  "Fly through the solar system in 3D and watch gravity bend time: live telemetry, gravity wells and a time-dilation lab for the planets and 13 famous stars and three real black holes, plus a stellar collapse sandbox.";
 
 export const Route = createFileRoute("/")({
   head: () => ({

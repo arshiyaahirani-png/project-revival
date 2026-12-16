@@ -133,3 +133,31 @@ describe("stellar mass & collapse sandbox", () => {
     expect(sun).toEqual(before);
   });
 });
+
+describe("black hole case studies", () => {
+  const presets: Array<[string, number]> = [
+    ["sag-a", 8.54e36],
+    ["m87-star", 1.29e40],
+    ["cygnus-x1", 4.22e31],
+  ];
+
+  it.each(presets)("lists %s with its exact mass and a radius equal to Rs = 2GM/c²", (id, massKg) => {
+    const hole = BODIES.find((b) => b.id === id);
+    expect(hole?.massKg).toBe(massKg);
+    expect(hole?.blackHole).toBe(true);
+    expect(hole?.radiusM).toBe(hole?.rsM);
+    const expected = schwarzschildRadius(massKg);
+    expect(Math.abs((hole?.rsM ?? 0) - expected) / expected).toBeLessThan(0.0002);
+  });
+
+  it.each(presets)("gives %s finite time dilation and redshift for the probe", (id) => {
+    const hole = BODIES.find((b) => b.id === id)!;
+    expect(dilationFactor(hole.rsM, hole.radiusM * 1.2)).toBeCloseTo(Math.sqrt(1 - 1 / 1.2), 12);
+    expect(Number.isFinite(redshift(hole.rsM, hole.radiusM))).toBe(true);
+    expect(Number.isFinite(surfaceGravity(hole.massKg, hole.radiusM))).toBe(true);
+  });
+
+  it("offers no mass sandbox for black holes (only luminous stars get it)", () => {
+    expect(BODIES.filter((b) => b.blackHole).every((b) => !b.luminous)).toBe(true);
+  });
+});

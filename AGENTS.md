@@ -40,3 +40,4 @@ use the editor.
 - Physics formulas are covered by `src/test/physics.test.ts`; update it when a formula changes.
 - The Stellar Mass & Collapse sandbox never mutates `BODIES`: `sandboxBody()` in `src/data/bodies.ts` derives the simulated star, the route holds the `SandboxState`, and `Scene.tsx` only reads it (black-hole visuals in `src/three/blackHole.ts`). Why: Reset Body must restore the exact catalog values.
 - Star surfaces animate on a budget (the star in focus every frame, two others in rotation) and new distant stars set `noLight`. Why: redrawing every star texture each frame is too slow with 13 stars.
+- Catalog black holes are `BODIES` entries with `blackHole: true`, `collapsed: true`, `luminous: false` and `radiusM === rsM`; `Scene.tsx` draws them with `buildBlackHole()` plus an unseen pick sphere. Why: panels already treat `collapsed` bodies as horizons, and the collapse sandbox is offered only for luminous stars.

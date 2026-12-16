@@ -5,7 +5,8 @@ export type SurfaceType =
   | 'earth'
   | 'mars'
   | 'gas'
-  | 'ice';
+  | 'ice'
+  | 'blackhole';
 
 export interface CelestialBody {
   id: string;
@@ -44,6 +45,8 @@ export interface CelestialBody {
   noLight?: boolean;
   /** True once the sandbox has collapsed this star into a black hole. */
   collapsed?: boolean;
+  /** A catalog black hole (case-study preset): radiusM is its event horizon. */
+  blackHole?: boolean;
   description: string;
 }
 
@@ -497,6 +500,61 @@ export const BODIES: CelestialBody[] = [
     description:
       'One of the most luminous stars known, shining from thousands of light-years away. About 19 solar masses and 200 times the Sun\u2019s width.',
   },
+  /* ---------- black hole case studies (radius = event horizon = 2GM/c²) ---------- */
+  {
+    id: 'sag-a',
+    name: 'Sagittarius A*',
+    classification: 'Milky Way Supermassive Black Hole',
+    massKg: 8.54e36,
+    radiusM: 1.26833e10,
+    rsM: 1.26833e10,
+    displayRadius: 5.5,
+    position: [20, -14, 190],
+    rotationSpeed: 0,
+    luminous: false,
+    surfaceType: 'blackhole',
+    glowColor: '#ffaa44',
+    blackHole: true,
+    collapsed: true,
+    description:
+      'The supermassive black hole at the centre of the Milky Way. About 4.3 million solar masses packed inside a horizon smaller than Mercury\u2019s orbit.',
+  },
+  {
+    id: 'm87-star',
+    name: 'M87*',
+    classification: 'Messier 87 Supermassive Black Hole',
+    massKg: 1.29e40,
+    radiusM: 1.91586e13,
+    rsM: 1.91586e13,
+    displayRadius: 7,
+    position: [-190, 16, -170],
+    rotationSpeed: 0,
+    luminous: false,
+    surfaceType: 'blackhole',
+    glowColor: '#ff8c24',
+    blackHole: true,
+    collapsed: true,
+    description:
+      'The first black hole ever photographed. Roughly 6.5 billion solar masses, with an event horizon far wider than our whole solar system.',
+  },
+  {
+    id: 'cygnus-x1',
+    name: 'Cygnus X-1',
+    classification: 'Stellar-Mass Black Hole',
+    massKg: 4.22e31,
+    radiusM: 62674.0,
+    rsM: 62674.0,
+    displayRadius: 3,
+    position: [185, -12, 20],
+    rotationSpeed: 0,
+    luminous: false,
+    surfaceType: 'blackhole',
+    glowColor: '#88c0ff',
+    blackHole: true,
+    collapsed: true,
+    description:
+      'The first object widely accepted to be a black hole. About 21 solar masses, steadily pulling gas off a blue supergiant companion.',
+  },
 ];
 
 /** Angular speed (rad/s) for a body's orbit around the Sun, Kepler-flavored. */
@@ -508,6 +566,8 @@ export function orbitAngularSpeed(body: CelestialBody): number {
 /* ---------- formatting ---------- */
 
 export function formatMass(kg: number): string {
+  // supermassive black holes: too many digits to read, so scientific notation
+  if (kg / EARTH_MASS >= 1e9) return `${(kg / EARTH_MASS).toExponential(3)} M\u2295`;
   return `${(kg / EARTH_MASS).toLocaleString('en-US', { maximumFractionDigits: 3 })} M\u2295`;
 }
 
@@ -568,6 +628,7 @@ export function formatElapsed(seconds: number): string {
 /** Schwarzschild radius with a unit that fits its size (km, m, mm). */
 export function formatSchwarzschild(m: number): string {
   const fmt = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: 3 });
+  if (m >= 1e12) return `${(m / 1000).toExponential(3)} km`;
   if (m >= 1000) return `${fmt(m / 1000)} km`;
   if (m >= 1) return `${fmt(m)} m`;
   if (m >= 0.001) return `${fmt(m * 1000)} mm`;
@@ -583,6 +644,9 @@ export const MASSIVE_STAR_MSUN = 8;
 export const SUPERGIANT_MSUN = 20;
 /** At and above this the collapsing core becomes a black hole. */
 export const BLACK_HOLE_MSUN = 25;
+
+/** A black hole's horizon is drawn at this fraction of its display radius (the rest is disk and glow). */
+export const BLACK_HOLE_DISPLAY_SCALE = 0.45;
 
 export interface SandboxState {
   bodyId: string;

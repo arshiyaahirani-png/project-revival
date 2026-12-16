@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { accretionDiskTexture, glowSpriteTexture, photonRingTexture } from '@/three/textures';
 
 /**
- * Black-hole visuals for the stellar collapse sandbox, built at unit size
+ * Black-hole visuals (collapse sandbox and catalog black holes), built at unit size
  * (horizon radius = 1) so the scene can scale the whole group to the horizon.
  */
-export function buildBlackHole() {
+export function buildBlackHole(haloColor: string = '#ff9a4a') {
   const group = new THREE.Group();
   group.visible = false;
   const disposables: Array<{ dispose: () => void }> = [];
@@ -55,7 +55,7 @@ export function buildBlackHole() {
   group.add(disk);
 
   // soft glow behind everything
-  const haloTex = glowSpriteTexture('#ff9a4a');
+  const haloTex = glowSpriteTexture(haloColor);
   const haloMat = new THREE.SpriteMaterial({
     map: haloTex,
     transparent: true,

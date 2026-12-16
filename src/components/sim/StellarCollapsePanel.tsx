@@ -26,7 +26,8 @@ interface Props {
 const JUMPS = [
   { mass: 1, label: 'Sun' },
   { mass: MASSIVE_STAR_MSUN, label: 'Massive' },
-  { mass: SUPERGIANT_MSUN, label: 'Supergiant' },
+  { mass: SUPERGIANT_MSUN, label: 'Giant' },
+  { mass: BLACK_HOLE_MSUN, label: 'Collapse' },
   { mass: SANDBOX_MAX_MSUN, label: 'Max' },
 ];
 
@@ -99,7 +100,7 @@ export default function StellarCollapsePanel({ catalogBody, body, sandbox, onSol
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-1 px-4 pt-2 pb-2">
+      <div className="grid grid-cols-5 gap-1 px-4 pt-2 pb-2">
         {JUMPS.map((j) => (
           <button
             key={j.mass}
@@ -114,7 +115,7 @@ export default function StellarCollapsePanel({ catalogBody, body, sandbox, onSol
             <span className="block font-mono text-[11px]">
               {j.mass} M{'\u2609'}
             </span>
-            <span className="block text-[9px] uppercase tracking-widest text-slate-400">{j.label}</span>
+            <span className="block text-[8px] uppercase tracking-wider text-slate-400">{j.label}</span>
           </button>
         ))}
       </div>
@@ -148,6 +149,10 @@ export default function StellarCollapsePanel({ catalogBody, body, sandbox, onSol
           : sandbox
             ? ' Radius follows R \u221D M^0.8 from the catalog size.'
             : ` Showing ${catalogBody.name}\u2019s catalog values.`}
+      </p>
+      <p className="border-t border-white/10 px-4 py-2.5 text-[10px] leading-relaxed text-slate-500">
+        Note: the {BLACK_HOLE_MSUN} M{'\u2609'} point is a simplified interactive threshold; real stellar collapse depends on core
+        mass, mass loss and supernova physics.
       </p>
     </section>
   );

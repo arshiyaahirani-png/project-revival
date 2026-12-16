@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
+  BLACK_HOLE_DISPLAY_SCALE,
   BODIES,
   CelestialBody,
   M_SUN_KG,
@@ -129,6 +130,7 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
       return g;
     };
     const disposables: Array<{ dispose: () => void }> = [];
+    const presetHoles: Array<ReturnType<typeof buildBlackHole>> = [];
 
     // thin glowing orbit rings around the Sun
     BODIES.forEach((b) => {
@@ -165,6 +167,24 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
       }
       scene.add(group);
       groups[b.id] = group;
+
+      if (b.blackHole) {
+        // catalog black hole: horizon, photon ring and disk, plus an unseen sphere to click on
+        const r = b.displayRadius * BLACK_HOLE_DISPLAY_SCALE;
+        const hole = buildBlackHole(b.glowColor);
+        hole.group.visible = true;
+        hole.group.scale.setScalar(r);
+        group.add(hole.group);
+        presetHoles.push(hole);
+        const pickGeo = new THREE.SphereGeometry(r * 1.6, 24, 24);
+        const pickMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+        const pickMesh = new THREE.Mesh(pickGeo, pickMat);
+        pickMesh.userData['bodyId'] = b.id;
+        group.add(pickMesh);
+        bodyMeshes[b.id] = pickMesh;
+        disposables.push(...hole.disposables, pickGeo, pickMat);
+        return;
+      }
 
       const visuals = buildBodyVisuals(b);
       if (visuals.map) disposables.push(visuals.map);
@@ -561,6 +581,7 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
       controls.update();
 
       animators.forEach((fn) => fn(elapsed));
+      presetHoles.forEach((hole) => hole.update(dt, elapsed, 1, camera));
 
       // boiling star surfaces: the star in focus every frame, the rest in rotation
       const sel = selectedRef.current;
@@ -573,7 +594,11 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
         if (next && next !== primary) next.update(elapsed);
       }
       const selR =
-        selBody && sbState.id === selBody.id && sbState.visR > 0 ? sbState.visR : selBody?.displayRadius ?? 0;
+        selBody && sbState.id === selBody.id && sbState.visR > 0
+          ? sbState.visR
+          : selBody
+            ? selBody.displayRadius * (selBody.blackHole ? BLACK_HOLE_DISPLAY_SCALE : 1)
+            : 0;
 
       // probe placement
       if (selBody) {
