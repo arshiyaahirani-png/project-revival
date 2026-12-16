@@ -36,15 +36,30 @@ export interface CelestialBody {
   clouds?: boolean;
   atmoColor?: string;
   atmoStrength?: number;
+  /** Noise seed for a star's surface pattern (keeps each star distinct). */
+  starSeed?: number;
+  /** Fineness of a star's surface granulation, 0–1. */
+  granulation?: number;
+  /** Skip the scene light for distant stars (keeps rendering fast). */
+  noLight?: boolean;
+  /** True once the sandbox has collapsed this star into a black hole. */
+  collapsed?: boolean;
   description: string;
 }
 
 const G = 6.674e-11; // m^3 kg^-1 s^-2
 const C = 299792458; // m/s
+/** One solar mass in kg (the Sun's catalog mass). */
+export const M_SUN_KG = 1.9885e30;
 export const EARTH_MASS = 5.972e24;
 export const EARTH_RADIUS = 6.371e6;
 export const EARTH_RS = 0.00887;
 export const EARTH_G = (G * EARTH_MASS) / (EARTH_RADIUS * EARTH_RADIUS);
+
+/** Schwarzschild radius Rs = 2GM/c² in meters. */
+export function schwarzschildRadius(massKg: number): number {
+  return (2 * G * massKg) / (C * C);
+}
 
 export function surfaceGravity(massKg: number, radiusM: number): number {
   return (G * massKg) / (radiusM * radiusM);
@@ -282,6 +297,206 @@ export const BODIES: CelestialBody[] = [
     description:
       'A dying red supergiant on Orion\u2019s shoulder. If placed at the Sun\u2019s position, its surface would reach past the orbit of Jupiter.',
   },
+  {
+    id: 'rigel',
+    name: 'Rigel',
+    classification: 'Blue Supergiant (B8Ia)',
+    massKg: 4.176e31,
+    radiusM: 5.157e10,
+    rsM: 62020.5,
+    displayRadius: 5.8,
+    position: [-150, 12, -90],
+    rotationSpeed: 0.03,
+    luminous: true,
+    surfaceType: 'star',
+    palette: ['#dbe7ff', '#5f86e8'],
+    glowColor: '#9dbcff',
+    starSeed: 101,
+    granulation: 0.6,
+    noLight: true,
+    description:
+      'A blue supergiant marking Orion\u2019s foot. Roughly 21 solar masses, it burns tens of thousands of times brighter than the Sun.',
+  },
+  {
+    id: 'canopus',
+    name: 'Canopus',
+    classification: 'Bright Giant (A9II)',
+    massKg: 1.690e31,
+    radiusM: 4.938e10,
+    rsM: 25099.3,
+    displayRadius: 5.6,
+    position: [-70, -10, -130],
+    rotationSpeed: 0.035,
+    luminous: true,
+    surfaceType: 'star',
+    palette: ['#fff8e6', '#d9b871'],
+    glowColor: '#fff0cc',
+    starSeed: 202,
+    granulation: 0.65,
+    noLight: true,
+    description:
+      'The second-brightest star in the night sky. A white-yellow bright giant about 71 times wider than the Sun.',
+  },
+  {
+    id: 'alpha-centauri-a',
+    name: 'Alpha Centauri A',
+    classification: 'Main-Sequence Star (G2V)',
+    massKg: 2.187e30,
+    radiusM: 8.485e8,
+    rsM: 3248.06,
+    displayRadius: 3.4,
+    position: [-78, 6, 52],
+    rotationSpeed: 0.06,
+    luminous: true,
+    surfaceType: 'star',
+    palette: ['#ffd27a', '#ff9a3a'],
+    glowColor: '#ffc670',
+    starSeed: 303,
+    granulation: 0.95,
+    noLight: true,
+    description:
+      'The nearest Sun-like star, just 4.37 light-years away. Slightly heavier and larger than the Sun, with the same yellow glow.',
+  },
+  {
+    id: 'arcturus',
+    name: 'Arcturus',
+    classification: 'Orange Giant (K1.5III)',
+    massKg: 2.148e30,
+    radiusM: 1.767e10,
+    rsM: 3190.14,
+    displayRadius: 4.8,
+    position: [-130, 8, 20],
+    rotationSpeed: 0.04,
+    luminous: true,
+    surfaceType: 'star',
+    palette: ['#ffb665', '#e06c2c'],
+    glowColor: '#ff9e52',
+    starSeed: 404,
+    granulation: 0.6,
+    noLight: true,
+    description:
+      'An aging orange giant and the brightest star of the northern sky. About the Sun\u2019s mass, but swollen to 25 times its width.',
+  },
+  {
+    id: 'vega',
+    name: 'Vega',
+    classification: 'Main-Sequence Star (A0V)',
+    massKg: 4.255e30,
+    radiusM: 1.642e9,
+    rsM: 6319.38,
+    displayRadius: 3.8,
+    position: [-20, 14, -100],
+    rotationSpeed: 0.1,
+    luminous: true,
+    surfaceType: 'star',
+    palette: ['#eef4ff', '#7fa2ee'],
+    glowColor: '#b8d0ff',
+    starSeed: 505,
+    granulation: 0.9,
+    noLight: true,
+    description:
+      'A brilliant blue-white star spinning so fast that it bulges at the equator. Long used as the zero point for stellar brightness.',
+  },
+  {
+    id: 'capella',
+    name: 'Capella',
+    classification: 'Giant Star (K0III)',
+    massKg: 5.110e30,
+    radiusM: 8.332e9,
+    rsM: 7589.19,
+    displayRadius: 4.4,
+    position: [-90, -4, -40],
+    rotationSpeed: 0.045,
+    luminous: true,
+    surfaceType: 'star',
+    palette: ['#ffd486', '#f0962f'],
+    glowColor: '#ffc266',
+    starSeed: 606,
+    granulation: 0.7,
+    noLight: true,
+    description:
+      'The golden beacon of Auriga. A yellow-orange giant about twelve times the Sun\u2019s width, part of a tight multiple-star system.',
+  },
+  {
+    id: 'aldebaran',
+    name: 'Aldebaran',
+    classification: 'Orange Giant (K5III)',
+    massKg: 2.307e30,
+    radiusM: 3.074e10,
+    rsM: 3426.28,
+    displayRadius: 5.2,
+    position: [140, 10, -110],
+    rotationSpeed: 0.035,
+    luminous: true,
+    surfaceType: 'star',
+    palette: ['#ff9e50', '#c8521f'],
+    glowColor: '#ff8a45',
+    starSeed: 707,
+    granulation: 0.55,
+    noLight: true,
+    description:
+      'The fiery eye of Taurus. An orange giant 44 times wider than the Sun that has already used up the hydrogen in its core.',
+  },
+  {
+    id: 'spica',
+    name: 'Spica',
+    classification: 'Giant Star (B1III)',
+    massKg: 2.038e31,
+    radiusM: 5.195e9,
+    rsM: 30267.7,
+    displayRadius: 4.2,
+    position: [40, -8, -120],
+    rotationSpeed: 0.09,
+    luminous: true,
+    surfaceType: 'star',
+    palette: ['#c4d5ff', '#4f74e6'],
+    glowColor: '#8fb0ff',
+    starSeed: 808,
+    granulation: 0.85,
+    noLight: true,
+    description:
+      'A blistering blue giant in Virgo, more than ten solar masses. Hot enough that most of its light is ultraviolet.',
+  },
+  {
+    id: 'antares',
+    name: 'Antares',
+    classification: 'Red Supergiant (M1.5Iab)',
+    massKg: 2.386e31,
+    radiusM: 4.924e11,
+    rsM: 35436.0,
+    displayRadius: 6.6,
+    position: [-140, -8, 110],
+    rotationSpeed: 0.025,
+    luminous: true,
+    surfaceType: 'star',
+    palette: ['#f0552c', '#8a200d'],
+    glowColor: '#ff5a36',
+    starSeed: 909,
+    granulation: 0.5,
+    noLight: true,
+    description:
+      'The red heart of Scorpius. A supergiant so bloated that, in the Sun\u2019s place, it would swallow the orbit of Mars.',
+  },
+  {
+    id: 'deneb',
+    name: 'Deneb',
+    classification: 'Blue-White Supergiant (A2Ia)',
+    massKg: 3.778e31,
+    radiusM: 1.412e11,
+    rsM: 56109.5,
+    displayRadius: 6.2,
+    position: [110, 14, -170],
+    rotationSpeed: 0.03,
+    luminous: true,
+    surfaceType: 'star',
+    palette: ['#f4f7ff', '#8eaae6'],
+    glowColor: '#d2e0ff',
+    starSeed: 1010,
+    granulation: 0.6,
+    noLight: true,
+    description:
+      'One of the most luminous stars known, shining from thousands of light-years away. About 19 solar masses and 200 times the Sun\u2019s width.',
+  },
 ];
 
 /** Angular speed (rad/s) for a body's orbit around the Sun, Kepler-flavored. */
@@ -301,6 +516,10 @@ export function formatRadius(m: number): string {
 }
 
 export function formatGravity(ms2: number): string {
+  // extreme values (black-hole horizons) stay readable in scientific notation
+  if (ms2 >= 1e6) {
+    return `${ms2.toExponential(4)} m/s\u00B2 (${(ms2 / 9.80665).toExponential(3)} g)`;
+  }
   // never round a non-zero value to zero: small values get scientific notation
   if (ms2 > 0 && ms2 < 0.001) {
     const gs = ms2 / 9.80665;
@@ -344,4 +563,110 @@ export function formatElapsed(seconds: number): string {
   const ms = Math.floor((s % 1) * 1000);
   const pad = (n: number, w = 2) => n.toString().padStart(w, '0');
   return `${d > 0 ? `${d}d ` : ''}${pad(h)}:${pad(m)}:${pad(sec)}.${pad(ms, 3)}`;
+}
+
+/** Schwarzschild radius with a unit that fits its size (km, m, mm). */
+export function formatSchwarzschild(m: number): string {
+  const fmt = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: 3 });
+  if (m >= 1000) return `${fmt(m / 1000)} km`;
+  if (m >= 1) return `${fmt(m)} m`;
+  if (m >= 0.001) return `${fmt(m * 1000)} mm`;
+  return `${m.toExponential(3)} m`;
+}
+
+/* ---------- stellar mass & collapse sandbox ---------- */
+
+export const SANDBOX_MIN_MSUN = 1;
+export const SANDBOX_MAX_MSUN = 40;
+/** Above this a star ends in a core-collapse supernova. */
+export const MASSIVE_STAR_MSUN = 8;
+export const SUPERGIANT_MSUN = 20;
+/** At and above this the collapsing core becomes a black hole. */
+export const BLACK_HOLE_MSUN = 25;
+
+export interface SandboxState {
+  bodyId: string;
+  solarMass: number;
+  collapsed: boolean;
+}
+
+/** Keeps a slider value inside 1–40 M☉; anything unusable falls back to the given value. */
+export function clampSolarMass(value: number, fallback: number = SANDBOX_MIN_MSUN): number {
+  const v = Number.isFinite(value) ? value : fallback;
+  const safe = Number.isFinite(v) ? v : SANDBOX_MIN_MSUN;
+  return Math.min(SANDBOX_MAX_MSUN, Math.max(SANDBOX_MIN_MSUN, safe));
+}
+
+export interface StellarStage {
+  key: 'stable' | 'massive' | 'supergiant' | 'black-hole';
+  label: string;
+  detail: string;
+}
+
+export function stellarStage(solarMass: number, collapsed: boolean): StellarStage {
+  if (collapsed) {
+    return {
+      key: 'black-hole',
+      label: 'Black Hole',
+      detail:
+        'The core has collapsed past its Schwarzschild radius. Nothing escapes the event horizon, and clocks slow to a halt as the probe approaches it.',
+    };
+  }
+  if (solarMass >= SUPERGIANT_MSUN) {
+    return {
+      key: 'supergiant',
+      label: 'Supergiant',
+      detail: `On the brink: at ${BLACK_HOLE_MSUN} M\u2609 the core can no longer hold itself up and collapses into a black hole.`,
+    };
+  }
+  if (solarMass >= MASSIVE_STAR_MSUN) {
+    return {
+      key: 'massive',
+      label: 'Massive Star',
+      detail: `Past the ${MASSIVE_STAR_MSUN} M\u2609 threshold: this star will end in a core-collapse supernova, leaving a neutron star behind.`,
+    };
+  }
+  return {
+    key: 'stable',
+    label: 'Stable Star',
+    detail: `Below ${MASSIVE_STAR_MSUN} M\u2609: too light for core collapse. It will fade into a white dwarf.`,
+  };
+}
+
+/**
+ * The selected star with its mass replaced by the sandbox value.
+ * massKg = solarMass × M_SUN_KG and Rs = 2GM/c². While it is still a star its radius
+ * follows the R ∝ M^0.8 scaling from its catalog size; once collapsed its radius is Rs.
+ */
+export function sandboxBody(body: CelestialBody, solarMass: number, collapsed: boolean): CelestialBody {
+  const catalogSolarMass = body.massKg / M_SUN_KG;
+  const m = clampSolarMass(solarMass, catalogSolarMass);
+  const massKg = m * M_SUN_KG;
+  const rsM = schwarzschildRadius(massKg);
+  if (collapsed) {
+    return {
+      ...body,
+      massKg,
+      rsM,
+      radiusM: rsM,
+      collapsed: true,
+      classification: 'Black Hole',
+      description: `What remains of ${body.name} after core collapse: ${m.toFixed(1)} solar masses crushed inside an event horizon ${formatSchwarzschild(rsM)} in radius.`,
+    };
+  }
+  const radiusM = body.radiusM * Math.pow(m / catalogSolarMass, 0.8);
+  return { ...body, massKg, rsM, radiusM };
+}
+
+/** How much larger or smaller the star is drawn at a sandbox mass (1 = catalog size). */
+export function sandboxDisplayScale(body: CelestialBody, solarMass: number): number {
+  const m = clampSolarMass(solarMass, body.massKg / M_SUN_KG);
+  const s = 1 + (0.5 * Math.log(m / (body.massKg / M_SUN_KG))) / Math.log(SANDBOX_MAX_MSUN);
+  return Math.min(1.5, Math.max(0.5, s));
+}
+
+/** Drawn radius of the event horizon for a collapsed sandbox star. */
+export function horizonDisplayRadius(body: CelestialBody, solarMass: number): number {
+  const m = clampSolarMass(solarMass, body.massKg / M_SUN_KG);
+  return body.displayRadius * (0.22 + (0.33 * m) / SANDBOX_MAX_MSUN);
 }

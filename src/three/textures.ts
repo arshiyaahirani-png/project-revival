@@ -378,6 +378,42 @@ export function glowSpriteTexture(color: string): THREE.CanvasTexture {
   });
 }
 
+/* ---------------- Black hole ---------------- */
+
+/** Thin bright photon ring just outside the horizon (sprite spans ±1.6 horizon radii). */
+export function photonRingTexture(): THREE.CanvasTexture {
+  return canvasTexture(512, 512, (ctx) => {
+    const g = ctx.createRadialGradient(256, 256, 0, 256, 256, 256);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(0.62, 'rgba(0,0,0,0)');
+    g.addColorStop(0.66, 'rgba(255,244,220,1)');
+    g.addColorStop(0.7, 'rgba(255,190,110,0.75)');
+    g.addColorStop(0.8, 'rgba(255,120,40,0.22)');
+    g.addColorStop(1, 'rgba(255,90,20,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 512, 512);
+  });
+}
+
+/** Radial strip for the accretion disk: x = distance from the inner edge. */
+export function accretionDiskTexture(): THREE.CanvasTexture {
+  const n = makeNoise(4242);
+  return canvasTexture(512, 8, (ctx) => {
+    for (let x = 0; x < 512; x++) {
+      const f = x / 511;
+      const streak = fbm(n, f * 34, 0.5, 4);
+      const heat = Math.pow(1 - f, 1.6);
+      const r = 255;
+      const g = Math.round(110 + 140 * heat);
+      const b = Math.round(30 + 200 * heat * heat);
+      const edge = Math.min(1, f * 14) * Math.pow(1 - f, 1.3);
+      const alpha = Math.max(0, Math.min(1, edge * (0.55 + streak * 0.9)));
+      ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+      ctx.fillRect(x, 0, 1, 8);
+    }
+  });
+}
+
 /* ---------------- Ring texture (Saturn) ---------------- */
 
 function ringTexture(): THREE.CanvasTexture {
@@ -409,6 +445,8 @@ interface SurfaceSpec {
   spot?: boolean;
   rings?: boolean;
   clouds?: boolean;
+  starSeed?: number;
+  granulation?: number;
 }
 
 export function buildBodyVisuals(spec: SurfaceSpec): BodyVisuals {
@@ -437,10 +475,10 @@ export function buildBodyVisuals(spec: SurfaceSpec): BodyVisuals {
       };
     case 'star': {
       const pal = spec.palette ?? ['#ff9d20', '#ff5c07'];
-      const seed = spec.spot ? 555 : 31415 + pal.length;
+      const seed = spec.starSeed ?? (spec.spot ? 555 : 31415 + pal.length);
       const star = starTexture(seed);
       // Betelgeuse = smoother, Sun/Sirius = more granulation
-      const turbulence = spec.spot ? 0.55 : 0.9;
+      const turbulence = spec.granulation ?? (spec.spot ? 0.55 : 0.9);
       return {
         map: star.tex,
         starAnim: {

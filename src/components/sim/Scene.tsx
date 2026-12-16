@@ -1,7 +1,16 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { BODIES, CelestialBody, orbitAngularSpeed } from '@/data/bodies';
+import {
+  BODIES,
+  CelestialBody,
+  M_SUN_KG,
+  SandboxState,
+  horizonDisplayRadius,
+  orbitAngularSpeed,
+  sandboxDisplayScale,
+} from '@/data/bodies';
+import { buildBlackHole } from '@/three/blackHole';
 import { buildBodyVisuals, glowSpriteTexture, ringTexture } from '@/three/textures';
 import { buildWellContours } from '@/three/wellContours';
 
@@ -13,6 +22,8 @@ interface SceneProps {
   orbitsPlaying: boolean;
   /** Probe distance from the selected body's center, in body radii. */
   probeDistance: number;
+  /** Mass override for the selected star (Stellar Mass & Collapse panel), if any. */
+  sandbox: SandboxState | null;
 }
 
 /* ---------------- Starfield ---------------- */
@@ -49,7 +60,7 @@ function buildStarfield(scene: THREE.Scene) {
 
 /* ---------------- Component ---------------- */
 
-export default function Scene({ selected, onSelect, resetSignal, showWell, orbitsPlaying, probeDistance }: SceneProps) {
+export default function Scene({ selected, onSelect, resetSignal, showWell, orbitsPlaying, probeDistance, sandbox }: SceneProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const labelsHostRef = useRef<HTMLDivElement>(null);
   const cameraApiRef = useRef<{ focus: (id: string | null) => void } | null>(null);
@@ -61,6 +72,8 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
   orbitsPlayingRef.current = orbitsPlaying;
   const probeDistanceRef = useRef(probeDistance);
   probeDistanceRef.current = probeDistance;
+  const sandboxRef = useRef(sandbox);
+  sandboxRef.current = sandbox;
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
@@ -105,6 +118,11 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
     const groups: Record<string, THREE.Group> = {};
     const orbitAngles: Record<string, number> = {};
     const animators: Array<(t: number) => void> = [];
+    const starAnimators: Array<{ id: string; update: (t: number) => void }> = [];
+    const starHandles: Record<
+      string,
+      { sprite: THREE.Sprite; light: THREE.PointLight | null; spriteBase: number }
+    > = {};
     const groupOf = (id: string): THREE.Group => {
       const g = groups[id];
       if (!g) throw new Error(`Unknown body: ${id}`);
@@ -237,17 +255,45 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
         sprite.scale.setScalar(b.displayRadius * 5.2);
         group.add(sprite);
 
-        const light = new THREE.PointLight(new THREE.Color(b.glowColor ?? '#ffcc88'), 2.4, 260, 1.6);
-        group.add(light);
+        const light = b.noLight
+          ? null
+          : new THREE.PointLight(new THREE.Color(b.glowColor ?? '#ffcc88'), 2.4, 260, 1.6);
+        if (light) group.add(light);
+        starHandles[b.id] = { sprite, light, spriteBase: b.displayRadius * 5.2 };
       }
 
       if (visuals.starAnim) {
-        animators.push(visuals.starAnim.update);
+        visuals.starAnim.update(0);
+        starAnimators.push({ id: b.id, update: visuals.starAnim.update });
       }
     });
 
     const sunLight = new THREE.PointLight(0xfff2dd, 3.2, 700, 1.2);
     scene.add(sunLight);
+
+    /* ----- stellar collapse sandbox ----- */
+    const blackHole = buildBlackHole();
+    scene.add(blackHole.group, blackHole.shock);
+    disposables.push(...blackHole.disposables);
+    const sbState = { id: null as string | null, collapseT: 0, scale: 1, visR: 0 };
+    let starCursor = 0;
+
+    function restoreStar(id: string | null) {
+      blackHole.group.visible = false;
+      blackHole.shock.visible = false;
+      if (!id) return;
+      const mesh = bodyMeshes[id];
+      const h = starHandles[id];
+      if (!mesh || !h) return;
+      mesh.visible = true;
+      mesh.scale.setScalar(1);
+      (mesh.material as THREE.MeshStandardMaterial).emissive.setRGB(1, 1, 1);
+      h.sprite.visible = true;
+      h.sprite.scale.setScalar(h.spriteBase);
+      h.sprite.material.opacity = 0.85;
+      h.sprite.material.color.setRGB(1, 1, 1);
+      if (h.light) h.light.intensity = 2.4;
+    }
 
     /* ----- observer probe ----- */
     const probe = new THREE.Group();
@@ -423,6 +469,68 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
         }
       });
 
+      // stellar mass & collapse sandbox: resize, tint and (past the threshold) collapse the star
+      const sb = sandboxRef.current;
+      const sbId = sb?.bodyId ?? null;
+      if (sbState.id !== sbId) {
+        restoreStar(sbState.id);
+        sbState.id = sbId;
+        sbState.collapseT = 0;
+        sbState.scale = 1;
+        sbState.visR = BODIES.find((x) => x.id === sbId)?.displayRadius ?? 0;
+      }
+      if (sb) {
+        const b = BODIES.find((x) => x.id === sb.bodyId);
+        const mesh = bodyMeshes[sb.bodyId];
+        const h = starHandles[sb.bodyId];
+        if (b && mesh && h) {
+          const mat = mesh.material as THREE.MeshStandardMaterial;
+          const ease = Math.min(1, dt * 5);
+          sbState.scale += (sandboxDisplayScale(b, sb.solarMass) - sbState.scale) * ease;
+          sbState.collapseT = sb.collapsed ? Math.min(1, sbState.collapseT + dt / 3.6) : 0;
+          const c = sbState.collapseT;
+
+          // hotter (bluer) when heavier than the catalog star, cooler (redder) when lighter
+          const d = Math.min(1, Math.max(-1, (sb.solarMass - b.massKg / M_SUN_KG) / 39));
+          const tr = d >= 0 ? 1 - 0.3 * d : 1;
+          const tg = d >= 0 ? 1 - 0.15 * d : 1 + 0.25 * d;
+          const tb = d >= 0 ? 1 : 1 + 0.45 * d;
+          mat.emissive.setRGB(tr, tg, tb);
+          h.sprite.material.color.setRGB(tr, tg, tb);
+
+          // 0–0.4 core implodes, 0.4–0.75 supernova flash, 0.5+ the black hole appears
+          const implode = c <= 0 ? 0 : easeInOut(Math.min(1, c / 0.4));
+          const shrink = 1 - 0.75 * implode;
+          mesh.scale.setScalar(sbState.scale * shrink);
+          mesh.visible = c < 0.5;
+          if (c > 0) mat.emissiveIntensity = 2.2 + 4 * implode;
+          const flash = Math.min(1, Math.max(0, (c - 0.4) / 0.35));
+          h.sprite.visible = c < 0.75;
+          h.sprite.scale.setScalar(h.spriteBase * sbState.scale * (c < 0.4 ? shrink : 0.25 + flash * 3));
+          h.sprite.material.opacity = 0.85 * (1 - flash);
+          if (h.light) h.light.intensity = 2.4 * (1 - 0.7 * Math.min(1, c / 0.5));
+
+          const k = (c - 0.38) / 0.52;
+          blackHole.shock.visible = k > 0 && k < 1;
+          if (blackHole.shock.visible) {
+            blackHole.shock.position.copy(groupOf(b.id).position);
+            blackHole.shock.scale.setScalar(b.displayRadius * (2 + k * 26));
+            blackHole.shock.material.opacity = Math.pow(1 - k, 1.5);
+          }
+
+          const horizonR = horizonDisplayRadius(b, sb.solarMass);
+          blackHole.group.visible = c >= 0.5;
+          if (blackHole.group.visible) {
+            blackHole.group.position.copy(groupOf(b.id).position);
+            blackHole.group.scale.setScalar(horizonR);
+            blackHole.update(dt, elapsed, Math.min(1, (c - 0.5) / 0.3), camera);
+          }
+
+          const targetR = c >= 0.5 ? horizonR : b.displayRadius * sbState.scale * shrink;
+          sbState.visR += (targetR - sbState.visR) * ease;
+        }
+      }
+
       // camera follows the focused body between transitions
       const selBody = selectedRef.current ? BODIES.find((b) => b.id === selectedRef.current) ?? null : null;
       if (selBody && hasLastFocus && !camAnim.active) {
@@ -454,14 +562,27 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
 
       animators.forEach((fn) => fn(elapsed));
 
+      // boiling star surfaces: the star in focus every frame, the rest in rotation
+      const sel = selectedRef.current;
+      const primaryId = sel && starHandles[sel] ? sel : 'sun';
+      const primary = starAnimators.find((s) => s.id === primaryId);
+      primary?.update(elapsed);
+      for (let k = 0; k < 2 && starAnimators.length > 1; k++) {
+        starCursor = (starCursor + 1) % starAnimators.length;
+        const next = starAnimators[starCursor];
+        if (next && next !== primary) next.update(elapsed);
+      }
+      const selR =
+        selBody && sbState.id === selBody.id && sbState.visR > 0 ? sbState.visR : selBody?.displayRadius ?? 0;
+
       // probe placement
       if (selBody) {
         const p = groupOf(selBody.id).position;
-        const dist = selBody.displayRadius * Math.max(1.15, probeDistanceRef.current);
+        const dist = selR * Math.max(1.15, probeDistanceRef.current);
         probe.position.copy(p).addScaledVector(PROBE_DIR, dist);
         probe.visible = true;
         tether.visible = true;
-        probeAnchor.copy(p).addScaledVector(PROBE_DIR, selBody.displayRadius * 1.02);
+        probeAnchor.copy(p).addScaledVector(PROBE_DIR, selR * 1.02);
         const tArr = tetherGeo.getAttribute('position') as THREE.BufferAttribute;
         (tArr.array as Float32Array).set([probeAnchor.x, probeAnchor.y, probeAnchor.z, probe.position.x, probe.position.y, probe.position.z]);
         tArr.needsUpdate = true;
@@ -472,7 +593,20 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
         tether.visible = false;
       }
 
-      well.update(showWellRef.current ? selBody : null, elapsed);
+      if (showWellRef.current && selBody) {
+        // the well follows the body's live position and the sandbox mass
+        const p = groupOf(selBody.id).position;
+        well.update(
+          {
+            ...selBody,
+            position: [p.x, p.y, p.z],
+            massKg: sb && sb.bodyId === selBody.id ? sb.solarMass * M_SUN_KG : selBody.massKg,
+          },
+          elapsed
+        );
+      } else {
+        well.update(null, elapsed);
+      }
 
       // labels track live positions
       BODIES.forEach((b, i) => {

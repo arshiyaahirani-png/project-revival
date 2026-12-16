@@ -77,7 +77,7 @@ export default function DilationLab({ body, probeDistance, onProbeDistanceChange
   const lag = (refTimes['earth'] ?? 0) - probeTime;
 
   return (
-    <div className="absolute left-3 bottom-20 z-20 w-[330px] max-w-[calc(100vw-24px)] rounded-xl border border-cyan-400/25 bg-black/65 backdrop-blur-xl shadow-[0_0_40px_rgba(34,211,238,0.12)] max-sm:max-h-[40dvh] overflow-y-auto overflow-x-hidden sm:left-6">
+    <div className="absolute left-3 bottom-20 z-20 w-[330px] max-w-[calc(100vw-24px)] rounded-xl border border-cyan-400/25 bg-black/65 backdrop-blur-xl shadow-[0_0_40px_rgba(34,211,238,0.12)] max-sm:max-h-[40dvh] sm:max-h-[calc(100dvh-16.5rem)] overflow-y-auto overflow-x-hidden [scrollbar-width:thin] sm:left-6">
       <div className="h-px w-full bg-linear-to-r from-transparent via-cyan-400/70 to-transparent" />
       <div className="flex items-center justify-between px-4 pt-3 pb-1">
         <div className="flex items-center gap-2">

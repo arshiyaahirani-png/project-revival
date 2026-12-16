@@ -38,3 +38,5 @@ use the editor.
 - Sim components keep the imported cosmic palette as Tailwind color utilities (cyan/slate/amber); app-wide tokens in `src/styles.css` are dark-only. Why: preserves the original look exactly.
 - Offline support: `vite-plugin-pwa` (generateSW, config in `vite.config.ts`), registered only by `src/pwa/register-sw.ts`, which refuses dev, iframes and Lovable preview hosts; the manifest is the static `public/manifest.webmanifest`. Why: a service worker in previews serves stale builds.
 - Physics formulas are covered by `src/test/physics.test.ts`; update it when a formula changes.
+- The Stellar Mass & Collapse sandbox never mutates `BODIES`: `sandboxBody()` in `src/data/bodies.ts` derives the simulated star, the route holds the `SandboxState`, and `Scene.tsx` only reads it (black-hole visuals in `src/three/blackHole.ts`). Why: Reset Body must restore the exact catalog values.
+- Star surfaces animate on a budget (the star in focus every frame, two others in rotation) and new distant stars set `noLight`. Why: redrawing every star texture each frame is too slow with 13 stars.

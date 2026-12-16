@@ -3,16 +3,24 @@ import { Magnet, Orbit } from "lucide-react";
 import { lazy, Suspense, useCallback, useState } from "react";
 
 import DilationLab from "@/components/sim/DilationLab";
+import StellarCollapsePanel from "@/components/sim/StellarCollapsePanel";
 import SelectorBar from "@/components/sim/SelectorBar";
 import TelemetryPanel from "@/components/sim/TelemetryPanel";
-import { BODIES } from "@/data/bodies";
+import {
+  BLACK_HOLE_MSUN,
+  BODIES,
+  M_SUN_KG,
+  type SandboxState,
+  clampSolarMass,
+  sandboxBody,
+} from "@/data/bodies";
 
 // The 3D scene needs the browser (WebGL, canvas), so it loads only after the page is live.
 const Scene = lazy(() => import("@/components/sim/Scene"));
 
 const TITLE = "ChronoHorizon — 3D Spacetime Simulator";
 const DESCRIPTION =
-  "Fly through the solar system in 3D and watch gravity bend time: live telemetry, gravity wells and a time-dilation lab for 11 planets and stars.";
+  "Fly through the solar system in 3D and watch gravity bend time: live telemetry, gravity wells and a time-dilation lab for the planets and 13 famous stars, plus a stellar collapse sandbox.";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -45,14 +53,37 @@ function Index() {
   const [orbitsPlaying, setOrbitsPlaying] = useState(true);
   const [probeDistance, setProbeDistance] = useState(4);
 
-  const body = BODIES.find((b) => b.id === selected) ?? null;
+  const [sandbox, setSandbox] = useState<SandboxState | null>(null);
+
+  const catalogBody = BODIES.find((b) => b.id === selected) ?? null;
+  const activeSandbox = sandbox && sandbox.bodyId === selected ? sandbox : null;
+  // What the panels read: the catalog body, or its sandbox version once the mass slider moved.
+  const body =
+    catalogBody && activeSandbox
+      ? sandboxBody(catalogBody, activeSandbox.solarMass, activeSandbox.collapsed)
+      : catalogBody;
 
   const handleSelect = useCallback((id: string | null) => {
     setSelected(id);
+    setSandbox((prev) => (prev && prev.bodyId === id ? prev : null));
+  }, []);
+
+  const handleSolarMass = useCallback((bodyId: string, value: number) => {
+    const catalog = BODIES.find((b) => b.id === bodyId);
+    if (!catalog) return;
+    const solarMass = clampSolarMass(value, catalog.massKg / M_SUN_KG);
+    setSandbox((prev) => ({
+      bodyId,
+      solarMass,
+      // once the core has collapsed it stays a black hole until Reset Body
+      collapsed:
+        (prev?.bodyId === bodyId && prev.collapsed) || solarMass >= BLACK_HOLE_MSUN,
+    }));
   }, []);
 
   const handleReset = useCallback(() => {
     setSelected(null);
+    setSandbox(null);
     setResetSignal((s) => s + 1);
   }, []);
 
@@ -67,6 +98,7 @@ function Index() {
             showWell={showWell}
             orbitsPlaying={orbitsPlaying}
             probeDistance={probeDistance}
+            sandbox={activeSandbox}
           />
         </Suspense>
       </ClientOnly>
@@ -117,7 +149,20 @@ function Index() {
         </button>
       </div>
 
-      {body && <TelemetryPanel body={body} onClose={handleReset} />}
+      {body && catalogBody && (
+        <div className="absolute right-3 top-3 z-20 flex max-h-[42dvh] w-[330px] max-w-[calc(100vw-24px)] flex-col gap-3 overflow-y-auto overflow-x-hidden rounded-xl [scrollbar-width:thin] sm:max-h-[calc(100dvh-5.5rem)]">
+          <TelemetryPanel body={body} onClose={handleReset} />
+          {catalogBody.luminous && (
+            <StellarCollapsePanel
+              catalogBody={catalogBody}
+              body={body}
+              sandbox={activeSandbox}
+              onSolarMassChange={(v) => handleSolarMass(catalogBody.id, v)}
+              onResetBody={() => setSandbox(null)}
+            />
+          )}
+        </div>
+      )}
       {body && (
         <DilationLab
           body={body}

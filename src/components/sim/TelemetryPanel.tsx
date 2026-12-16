@@ -10,8 +10,9 @@ import {
   formatGravity,
   formatEscape,
   formatClock,
+  formatSchwarzschild,
 } from '@/data/bodies';
-import { Gauge, Rocket, Hourglass, Scale, Ruler, X } from 'lucide-react';
+import { CircleDot, Gauge, Rocket, Hourglass, Scale, Ruler, X } from 'lucide-react';
 
 interface Props {
   body: CelestialBody;
@@ -39,7 +40,7 @@ export default function TelemetryPanel({ body, onClose }: Props) {
 
   return (
     <div
-      className="absolute right-3 top-3 z-20 w-[330px] max-w-[calc(100vw-24px)] rounded-xl border border-cyan-400/25 bg-black/65 backdrop-blur-xl shadow-[0_0_40px_rgba(34,211,238,0.12)] max-sm:max-h-[42dvh] overflow-y-auto overflow-x-hidden"
+      className="w-full shrink-0 rounded-xl border border-cyan-400/25 bg-black/65 backdrop-blur-xl shadow-[0_0_40px_rgba(34,211,238,0.12)] overflow-hidden"
       role="dialog"
       aria-label={`${body.name} telemetry`}
     >
@@ -62,17 +63,24 @@ export default function TelemetryPanel({ body, onClose }: Props) {
 
       <div className="px-4 pb-4">
         <Row icon={Scale} label="Mass" value={formatMass(body.massKg)} />
-        <Row icon={Ruler} label="Radius" value={formatRadius(body.radiusM)} />
+        <Row
+          icon={Ruler}
+          label={body.collapsed ? 'Horizon Radius' : 'Radius'}
+          value={body.collapsed ? formatSchwarzschild(body.radiusM) : formatRadius(body.radiusM)}
+        />
+        <Row icon={CircleDot} label="Schwarzschild Rs" value={formatSchwarzschild(body.rsM)} />
         <Row icon={Gauge} label="Surface Gravity" value={formatGravity(g)} />
         <Row icon={Rocket} label="Escape Velocity" value={formatEscape(v)} />
         <Row
           icon={Hourglass}
           label="Local Clock Speed"
-          value={formatClock(clock)}
-          accent={clock < earthClock - 1e-12 ? '#fbbf24' : '#67e8f9'}
+          value={body.collapsed ? '0 \u00D7 (frozen at the horizon)' : formatClock(clock)}
+          accent={body.collapsed || clock < earthClock - 1e-12 ? '#fbbf24' : '#67e8f9'}
         />
         <div className="mt-3 rounded-lg bg-cyan-500/10 border border-cyan-400/15 px-3 py-2 text-[11px] leading-relaxed text-cyan-100/80">
-          {slowerPct < 1e-7
+          {body.collapsed
+            ? `At the event horizon of ${body.name} the escape velocity equals the speed of light and time, seen from far away, stands still. Move the probe closer to watch its clock slow.`
+            : slowerPct < 1e-7
             ? `Gravitational time dilation on ${body.name} is negligible \u2014 surface clocks tick essentially in sync with Earth\u2019s.`
             : `Due to gravitational time dilation, clocks on ${body.name} run ${slowerPct.toPrecision(3)}% ${clock < earthClock ? 'slower' : 'faster'} than distant clocks \u2014 and a hair ${clock < earthClock ? 'slower' : 'faster'} than on Earth.`}
         </div>

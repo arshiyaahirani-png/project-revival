@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  BLACK_HOLE_MSUN,
   BODIES,
+  M_SUN_KG,
+  clampSolarMass,
+  sandboxBody,
+  schwarzschildRadius,
+  stellarStage,
   EARTH_MASS,
   EARTH_RADIUS,
   dilationFactor,
@@ -46,5 +52,84 @@ describe("spacetime physics", () => {
     expect(formatLag(0.002)).toBe("2 ms");
     expect(formatLag(0.000002)).toBe("2 µs");
     expect(formatLag(2e-9)).toBe("2.000e-9 s");
+  });
+});
+
+describe("star catalog", () => {
+  const catalog: Array<[string, number, number]> = [
+    ["rigel", 4.176e31, 5.157e10],
+    ["canopus", 1.69e31, 4.938e10],
+    ["alpha-centauri-a", 2.187e30, 8.485e8],
+    ["arcturus", 2.148e30, 1.767e10],
+    ["vega", 4.255e30, 1.642e9],
+    ["capella", 5.11e30, 8.332e9],
+    ["aldebaran", 2.307e30, 3.074e10],
+    ["spica", 2.038e31, 5.195e9],
+    ["antares", 2.386e31, 4.924e11],
+    ["deneb", 3.778e31, 1.412e11],
+  ];
+
+  it.each(catalog)("lists %s with the exact SI mass and radius", (id, massKg, radiusM) => {
+    const star = BODIES.find((b) => b.id === id);
+    expect(star?.massKg).toBe(massKg);
+    expect(star?.radiusM).toBe(radiusM);
+  });
+
+  it("keeps the Sun, Sirius A and Betelgeuse unchanged", () => {
+    const pick = (id: string) => BODIES.find((b) => b.id === id);
+    expect(pick("sun")).toMatchObject({ massKg: 1.9885e30, radiusM: 6.9634e8, rsM: 2953 });
+    expect(pick("sirius")).toMatchObject({ massKg: 4.018e30, radiusM: 1.19e9, rsM: 5968 });
+    expect(pick("betelgeuse")).toMatchObject({ massKg: 3.28e31, radiusM: 6.17e11, rsM: 48715 });
+  });
+
+  it("hardcodes every star's Schwarzschild radius as 2GM/c²", () => {
+    for (const star of BODIES.filter((b) => b.luminous)) {
+      const expected = schwarzschildRadius(star.massKg);
+      expect(Math.abs(star.rsM - expected) / expected).toBeLessThan(0.0002);
+    }
+  });
+});
+
+describe("stellar mass & collapse sandbox", () => {
+  const sun = BODIES.find((b) => b.id === "sun")!;
+
+  it("sets mass to solarMass × M_SUN_KG and recomputes Rs = 2GM/c²", () => {
+    const star = sandboxBody(sun, 20, false);
+    expect(star.massKg).toBe(20 * M_SUN_KG);
+    expect(star.rsM).toBeCloseTo(schwarzschildRadius(20 * M_SUN_KG), 6);
+    expect(star.rsM).toBeCloseTo(59065.02, 1);
+  });
+
+  it("keeps the slider inside 1–40 solar masses and survives bad input", () => {
+    expect(clampSolarMass(0)).toBe(1);
+    expect(clampSolarMass(99)).toBe(40);
+    expect(clampSolarMass(Number.NaN, 2.5)).toBe(2.5);
+    expect(clampSolarMass(Number.NaN, Number.NaN)).toBe(1);
+  });
+
+  it("names the stage from the mass thresholds", () => {
+    expect(stellarStage(1, false).key).toBe("stable");
+    expect(stellarStage(8, false).key).toBe("massive");
+    expect(stellarStage(20, false).key).toBe("supergiant");
+    expect(stellarStage(BLACK_HOLE_MSUN, true).key).toBe("black-hole");
+  });
+
+  it("turns a collapsed star into a horizon at Rs with finite time dilation for the probe", () => {
+    const hole = sandboxBody(sun, 40, true);
+    expect(hole.radiusM).toBe(hole.rsM);
+    expect(hole.collapsed).toBe(true);
+    // closest probe distance on the slider is 1.2 radii
+    const factor = dilationFactor(hole.rsM, hole.radiusM * 1.2);
+    expect(factor).toBeCloseTo(Math.sqrt(1 - 1 / 1.2), 12);
+    expect(Number.isFinite(redshift(hole.rsM, hole.radiusM * 1.2))).toBe(true);
+    // even exactly on the horizon nothing divides by zero
+    expect(Number.isFinite(dilationFactor(hole.rsM, hole.radiusM))).toBe(true);
+    expect(Number.isFinite(redshift(hole.rsM, hole.radiusM))).toBe(true);
+  });
+
+  it("leaves the catalog body untouched so Reset Body restores it", () => {
+    const before = { ...sun };
+    sandboxBody(sun, 40, true);
+    expect(sun).toEqual(before);
   });
 });
