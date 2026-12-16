@@ -105,10 +105,11 @@ export function BlackHoleFormationPanel({
       <div className="px-4 pb-4">
         <button
           onClick={onReplayCollapse}
+          disabled={forming}
           className={`${ACTION_BUTTON} border-fuchsia-400/40 bg-fuchsia-500/15 text-fuchsia-100 hover:bg-fuchsia-500/25`}
         >
           <Play size={11} />
-          Replay Collapse
+          {forming ? 'Collapsing\u2026' : 'Replay Collapse'}
         </button>
       </div>
       <p className="border-t border-white/10 px-4 py-3 text-[10px] leading-relaxed text-slate-400">
@@ -215,11 +216,11 @@ export default function StellarCollapsePanel({
       <div className="grid grid-cols-2 gap-2 px-4 pb-4">
         <button
           onClick={onReplayCollapse}
-          disabled={!collapsed}
+          disabled={!collapsed || collapsing}
           className={`${ACTION_BUTTON} border-fuchsia-400/40 bg-fuchsia-500/15 text-fuchsia-100 hover:bg-fuchsia-500/25`}
         >
           <Play size={11} />
-          Replay Collapse
+          {collapsing ? 'Collapsing\u2026' : 'Replay Collapse'}
         </button>
         <button
           onClick={onResetBody}
@@ -249,7 +250,7 @@ export default function StellarCollapsePanel({
         {collapsed
           ? ' Reset Body brings the original star back.'
           : sandbox
-            ? ' Radius follows R \u221D M^0.8 from the catalog size.'
+            ? ` Radius stays at ${catalogBody.name}\u2019s catalog value; only mass and R\u209B change.`
             : ` Showing ${catalogBody.name}\u2019s catalog values.`}
       </p>
       <p className="border-t border-white/10 px-4 py-3 text-[10px] leading-relaxed text-slate-400">

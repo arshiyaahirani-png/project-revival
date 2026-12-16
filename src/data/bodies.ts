@@ -52,6 +52,9 @@ export interface CelestialBody {
 
 const G = 6.674e-11; // m^3 kg^-1 s^-2
 const C = 299792458; // m/s
+/** The exact constants every formula uses, for on-screen notes. */
+export const G_SI = G;
+export const C_SI = C;
 /** One solar mass in kg (the Sun's catalog mass). */
 export const M_SUN_KG = 1.9885e30;
 export const EARTH_MASS = 5.972e24;
@@ -697,6 +700,12 @@ export function formatFactor(v: number): string {
 
 /* ---------- stellar mass & collapse sandbox ---------- */
 
+/**
+ * How a sandbox star's radius follows its mass: R = catalog radius × (M / catalog M)^exponent.
+ * 0 keeps the catalog radius fixed until the star collapses.
+ */
+export const SANDBOX_RADIUS_EXPONENT = 0;
+
 export const SANDBOX_MIN_MSUN = 1;
 export const SANDBOX_MAX_MSUN = 40;
 /** Above this a star ends in a core-collapse supernova. */
@@ -759,8 +768,8 @@ export function stellarStage(solarMass: number, collapsed: boolean): StellarStag
 
 /**
  * The selected star with its mass replaced by the sandbox value.
- * massKg = solarMass × M_SUN_KG and Rs = 2GM/c². While it is still a star its radius
- * follows the R ∝ M^0.8 scaling from its catalog size; once collapsed its radius is Rs.
+ * massKg = solarMass × M_SUN_KG and Rs = 2GM/c². While it is still a star it keeps its
+ * catalog radius (see SANDBOX_RADIUS_EXPONENT); once collapsed its radius is Rs.
  * While the collapse transition runs (progress below 1) the core radius contracts
  * smoothly from the star's size toward Rs, so dilation and redshift change without a jump.
  */
@@ -775,7 +784,7 @@ export function sandboxBody(
   const massKg = m * M_SUN_KG;
   const rsM = schwarzschildRadius(massKg);
   if (collapsed && clamp01(progress) < 1) {
-    const starRadiusM = body.radiusM * Math.pow(m / catalogSolarMass, 0.8);
+    const starRadiusM = body.radiusM * Math.pow(m / catalogSolarMass, SANDBOX_RADIUS_EXPONENT);
     return {
       ...body,
       massKg,
@@ -796,7 +805,7 @@ export function sandboxBody(
       description: `What remains of ${body.name} after core collapse: ${m.toFixed(1)} solar masses crushed inside an event horizon ${formatSchwarzschild(rsM)} in radius.`,
     };
   }
-  const radiusM = body.radiusM * Math.pow(m / catalogSolarMass, 0.8);
+  const radiusM = body.radiusM * Math.pow(m / catalogSolarMass, SANDBOX_RADIUS_EXPONENT);
   return { ...body, massKg, rsM, radiusM };
 }
 
@@ -812,6 +821,7 @@ export function presetCollapseBody(body: CelestialBody, progress: number): Celes
 
 /** How much larger or smaller the star is drawn at a sandbox mass (1 = catalog size). */
 export function sandboxDisplayScale(body: CelestialBody, solarMass: number): number {
+  if (SANDBOX_RADIUS_EXPONENT === 0) return 1;
   const m = clampSolarMass(solarMass, body.massKg / M_SUN_KG);
   const s = 1 + (0.5 * Math.log(m / (body.massKg / M_SUN_KG))) / Math.log(SANDBOX_MAX_MSUN);
   return Math.min(1.5, Math.max(0.5, s));

@@ -5,6 +5,8 @@ import {
   localClockSpeed,
   EARTH_MASS,
   EARTH_RADIUS,
+  G_SI,
+  C_SI,
   formatMass,
   formatRadius,
   formatGravity,
@@ -92,6 +94,14 @@ export default function TelemetryPanel({ body, onClose }: Props) {
           <p className="mt-1 text-[10px] leading-relaxed text-slate-400">
             3D sizes and distances are scaled so every body is easy to see. R{'\u209B'} = 2GM/c{'\u00B2'}, gravitational
             time dilation and redshift are computed with exact SI constants.
+          </p>
+          <p className="mt-1.5 font-mono text-[10px] leading-relaxed text-slate-300">
+            d{'\u03C4'}/dt = {'\u221A'}(1 {'\u2212'} R{'\u209B'}/r) {'\u00B7'} z = 1/{'\u221A'}(1 {'\u2212'} R{'\u209B'}/r) {'\u2212'} 1
+            <br />G = {G_SI.toExponential(3)} m{'\u00B3'} kg{'\u207B\u00B9'} s{'\u207B\u00B2'} {'\u00B7'} c = {C_SI.toLocaleString('en-US')} m/s
+          </p>
+          <p className="mt-1.5 text-[10px] leading-relaxed text-slate-400">
+            Planets and stars keep their catalog radius; only a collapse shrinks a star to R{'\u209B'}. At a horizon the
+            factor is held just above zero so no value divides by zero.
           </p>
         </div>
       </div>

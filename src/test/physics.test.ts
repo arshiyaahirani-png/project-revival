@@ -107,6 +107,16 @@ describe("stellar mass & collapse sandbox", () => {
     expect(star.rsM).toBeCloseTo(59065.02, 1);
   });
 
+  it("keeps a star's catalog radius while only its mass changes", () => {
+    const rigel = BODIES.find((b) => b.id === "rigel")!;
+    for (const m of [1, 8, 20, 24.9]) {
+      expect(sandboxBody(rigel, m, false).radiusM).toBe(rigel.radiusM);
+    }
+    // collapse starts from that same radius and ends at Rs
+    expect(sandboxBody(rigel, 30, true, 0).radiusM).toBe(rigel.radiusM);
+    expect(sandboxBody(rigel, 30, true, 1).radiusM).toBe(schwarzschildRadius(30 * M_SUN_KG));
+  });
+
   it("keeps the slider inside 1–40 solar masses and survives bad input", () => {
     expect(clampSolarMass(0)).toBe(1);
     expect(clampSolarMass(99)).toBe(40);
