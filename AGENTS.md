@@ -28,3 +28,13 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- The whole simulator is one page (`src/routes/index.tsx`); its pieces live in `src/components/sim/`, body data and physics formulas in `src/data/bodies.ts`, three.js helpers in `src/three/`. Why: migrated 1:1 from a single-screen Vite app.
+- `Scene.tsx` (three.js) is loaded only with `React.lazy` behind `<ClientOnly>`; never import it statically from a route. Why: it needs WebGL/canvas, which do not exist during server rendering.
+- Everything the three.js scene creates (labels, textures, listeners) must be cleaned up on unmount. Why: double mounts previously duplicated floating labels.
+- Textures are procedural canvases; do not add image assets for bodies. Why: keeps the app asset-free and offline-friendly.
+- Sim components keep the imported cosmic palette as Tailwind color utilities (cyan/slate/amber); app-wide tokens in `src/styles.css` are dark-only. Why: preserves the original look exactly.
+- Offline support: `vite-plugin-pwa` (generateSW, config in `vite.config.ts`), registered only by `src/pwa/register-sw.ts`, which refuses dev, iframes and Lovable preview hosts; the manifest is the static `public/manifest.webmanifest`. Why: a service worker in previews serves stale builds.
+- Physics formulas are covered by `src/test/physics.test.ts`; update it when a formula changes.

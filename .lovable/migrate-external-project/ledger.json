@@ -1,0 +1,19 @@
+{
+  "source": "code-archive (chronohorizon1-main.zip, Vite + React 18 + Tailwind 3 + three.js, originally built in Bolt)",
+  "capabilities": [
+    {"capability": "code", "source": "src/App.tsx, src/components/*, src/data/bodies.ts, src/three/*", "outcome": "migrated to TanStack Start (single route /, client-only 3D scene); fixed source bugs: floating labels were not positioned, animation loop not stopped on unmount, panels overlapped on phones, Earth rendered black because its ocean/continent layers overwrote each other", "status": "verified", "next_action": null},
+    {"capability": "schema", "source": "none (no tables, no migrations, no data calls)", "outcome": "not applicable", "status": "verified_absent", "next_action": null},
+    {"capability": "records", "source": "none", "outcome": "not applicable", "status": "verified_absent", "next_action": null},
+    {"capability": "auth identities", "source": "none (no sign-in code)", "outcome": "not applicable", "status": "verified_absent", "next_action": null},
+    {"capability": "authorization", "source": "none", "outcome": "not applicable", "status": "verified_absent", "next_action": null},
+    {"capability": "uploaded file bytes", "source": "none (all textures are procedural canvases)", "outcome": "not applicable", "status": "verified_absent", "next_action": null},
+    {"capability": "external providers", "source": "@supabase/supabase-js listed in package.json but never imported; no env vars", "outcome": "dropped unused dependency", "status": "verified_absent", "next_action": null},
+    {"capability": "public endpoints / callbacks / webhooks", "source": "none", "outcome": "not applicable", "status": "verified_absent", "next_action": null},
+    {"capability": "schedules", "source": "none", "outcome": "not applicable", "status": "verified_absent", "next_action": null},
+    {"capability": "secrets", "source": "none", "outcome": "not applicable", "status": "verified_absent", "next_action": null},
+    {"capability": "installable app + offline (PWA)", "source": "vite.config.ts VitePWA autoUpdate + manifest, public/favicon.svg", "outcome": "migrate: static manifest + vite-plugin-pwa generateSW with guarded registration (published site only)", "status": "built_unverified_live", "next_action": "after publishing, open the site once, then confirm it loads offline and can be installed"},
+    {"capability": "metadata", "source": "index.html title/theme-color, bolt default og image", "outcome": "migrated title/theme color/icons; dropped Bolt placeholder share image", "status": "verified", "next_action": null},
+    {"capability": "cutover", "source": "no external callers or domains in archive", "outcome": "publish when ready", "status": "pending_user", "next_action": "user publishes"},
+    {"capability": "verification", "source": "-", "outcome": "typecheck clean, physics tests pass, browser check of scene, selection, telemetry, dilation lab, toggles, phone size", "status": "verified", "next_action": null}
+  ]
+}
