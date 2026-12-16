@@ -9,8 +9,8 @@ interface Props {
 
 export default function SelectorBar({ selected, onSelect, onReset }: Props) {
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center pb-4 px-3">
-      <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/10 bg-black/55 px-2 py-1.5 backdrop-blur-xl shadow-[0_8px_30px_rgba(0,0,0,0.5)] max-w-full overflow-x-auto">
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-4 sm:px-6 sm:pb-6">
+      <div data-hud className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/10 bg-black/55 px-2 py-1.5 backdrop-blur-xl shadow-[0_8px_30px_rgba(0,0,0,0.5)] max-w-full overflow-x-auto [scrollbar-width:none]">
         <div className="hidden lg:flex items-center gap-1.5 pl-2 pr-1 text-cyan-300/70 shrink-0">
           <Orbit size={15} />
           <span className="text-[10px] uppercase tracking-[0.25em]">ChronoHorizon</span>

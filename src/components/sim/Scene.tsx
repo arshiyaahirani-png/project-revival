@@ -7,6 +7,8 @@ import {
   CelestialBody,
   M_SUN_KG,
   SandboxState,
+  clamp01,
+  collapseEase,
   horizonDisplayRadius,
   orbitAngularSpeed,
   sandboxDisplayScale,
@@ -25,11 +27,16 @@ interface SceneProps {
   probeDistance: number;
   /** Mass override for the selected star (Stellar Mass & Collapse panel), if any. */
   sandbox: SandboxState | null;
+  /** 0–1 progress of the running collapse transition for the selected body (1 = finished). */
+  collapseProgress: number;
 }
 
 /* ---------------- Starfield ---------------- */
 
-function buildStarfield(scene: THREE.Scene) {
+function buildStarfield(scene: THREE.Scene, disposables: Array<{ dispose: () => void }>) {
+  // round, soft points (plain points render as little squares)
+  const dot = glowSpriteTexture('#ffffff');
+  disposables.push(dot);
   const makeLayer = (count: number, radius: number, size: number, opacity: number, color: number) => {
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
@@ -43,14 +50,17 @@ function buildStarfield(scene: THREE.Scene) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const mat = new THREE.PointsMaterial({
-      size,
+      size: size * 2.6,
       color,
+      map: dot,
+      blending: THREE.AdditiveBlending,
       transparent: true,
       opacity,
       sizeAttenuation: true,
       depthWrite: false,
     });
     scene.add(new THREE.Points(geo, mat));
+    disposables.push(geo, mat);
   };
 
   makeLayer(3500, 300, 0.35, 0.9, 0xffffff);
@@ -61,7 +71,7 @@ function buildStarfield(scene: THREE.Scene) {
 
 /* ---------------- Component ---------------- */
 
-export default function Scene({ selected, onSelect, resetSignal, showWell, orbitsPlaying, probeDistance, sandbox }: SceneProps) {
+export default function Scene({ selected, onSelect, resetSignal, showWell, orbitsPlaying, probeDistance, sandbox, collapseProgress }: SceneProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const labelsHostRef = useRef<HTMLDivElement>(null);
   const cameraApiRef = useRef<{ focus: (id: string | null) => void } | null>(null);
@@ -75,6 +85,8 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
   probeDistanceRef.current = probeDistance;
   const sandboxRef = useRef(sandbox);
   sandboxRef.current = sandbox;
+  const collapseRef = useRef(collapseProgress);
+  collapseRef.current = collapseProgress;
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
@@ -112,7 +124,6 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
     key.position.set(10, 20, 10);
     scene.add(key);
 
-    buildStarfield(scene);
 
     /* ----- body groups + orbit rings ----- */
     const bodyMeshes: Record<string, THREE.Mesh> = {};
@@ -130,7 +141,8 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
       return g;
     };
     const disposables: Array<{ dispose: () => void }> = [];
-    const presetHoles: Array<ReturnType<typeof buildBlackHole>> = [];
+    buildStarfield(scene, disposables);
+    const presetHoles: Array<{ id: string; r: number; visR: number; hole: ReturnType<typeof buildBlackHole> }> = [];
 
     // thin glowing orbit rings around the Sun
     BODIES.forEach((b) => {
@@ -175,7 +187,7 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
         hole.group.visible = true;
         hole.group.scale.setScalar(r);
         group.add(hole.group);
-        presetHoles.push(hole);
+        presetHoles.push({ id: b.id, r, visR: r, hole });
         const pickGeo = new THREE.SphereGeometry(r * 1.6, 24, 24);
         const pickMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
         const pickMesh = new THREE.Mesh(pickGeo, pickMat);
@@ -295,7 +307,7 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
     const blackHole = buildBlackHole();
     scene.add(blackHole.group, blackHole.shock);
     disposables.push(...blackHole.disposables);
-    const sbState = { id: null as string | null, collapseT: 0, scale: 1, visR: 0 };
+    const sbState = { id: null as string | null, scale: 1, visR: 0 };
     let starCursor = 0;
 
     function restoreStar(id: string | null) {
@@ -367,6 +379,20 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
       labelsHost.appendChild(el);
       return el;
     });
+    const labelSizes = labelEls.map((el) => ({ w: el.offsetWidth, h: el.offsetHeight }));
+    // who gets a label first when space is tight: the Sun, then stars and black holes, then planets
+    const labelOrder = BODIES.map((b, i) => ({
+      i,
+      score: (b.id === 'sun' ? 1000 : 0) + (b.luminous || b.blackHole ? 100 : 0) + b.displayRadius,
+    }))
+      .sort((a, z) => z.score - a.score)
+      .map((x) => x.i);
+    type Box = { l: number; t: number; r: number; b: number };
+    const placed: Box[] = [];
+    let hudBoxes: Box[] = [];
+    let frameNo = 0;
+    const hits = (a: Box, o: Box, pad: number) =>
+      a.l < o.r + pad && a.r > o.l - pad && a.t < o.b + pad && a.b > o.t - pad;
 
     /* ----- controls ----- */
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -492,10 +518,10 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
       // stellar mass & collapse sandbox: resize, tint and (past the threshold) collapse the star
       const sb = sandboxRef.current;
       const sbId = sb?.bodyId ?? null;
+      let shellOn = false;
       if (sbState.id !== sbId) {
         restoreStar(sbState.id);
         sbState.id = sbId;
-        sbState.collapseT = 0;
         sbState.scale = 1;
         sbState.visR = BODIES.find((x) => x.id === sbId)?.displayRadius ?? 0;
       }
@@ -507,49 +533,70 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
           const mat = mesh.material as THREE.MeshStandardMaterial;
           const ease = Math.min(1, dt * 5);
           sbState.scale += (sandboxDisplayScale(b, sb.solarMass) - sbState.scale) * ease;
-          sbState.collapseT = sb.collapsed ? Math.min(1, sbState.collapseT + dt / 3.6) : 0;
-          const c = sbState.collapseT;
+          // collapseProgress (0 → 1 over ~2.5 s) drives every part, so nothing pops in
+          const c = sb.collapsed ? clamp01(collapseRef.current) : 0;
 
           // hotter (bluer) when heavier than the catalog star, cooler (redder) when lighter
           const d = Math.min(1, Math.max(-1, (sb.solarMass - b.massKg / M_SUN_KG) / 39));
           const tr = d >= 0 ? 1 - 0.3 * d : 1;
           const tg = d >= 0 ? 1 - 0.15 * d : 1 + 0.25 * d;
           const tb = d >= 0 ? 1 : 1 + 0.45 * d;
-          mat.emissive.setRGB(tr, tg, tb);
+          // the surface goes dark as the horizon fades in over it
+          const lit = 1 - collapseEase((c - 0.3) / 0.5);
+          mat.emissive.setRGB(tr * lit, tg * lit, tb * lit);
           h.sprite.material.color.setRGB(tr, tg, tb);
 
-          // 0–0.4 core implodes, 0.4–0.75 supernova flash, 0.5+ the black hole appears
-          const implode = c <= 0 ? 0 : easeInOut(Math.min(1, c / 0.4));
-          const shrink = 1 - 0.75 * implode;
-          mesh.scale.setScalar(sbState.scale * shrink);
-          mesh.visible = c < 0.5;
-          if (c > 0) mat.emissiveIntensity = 2.2 + 4 * implode;
-          const flash = Math.min(1, Math.max(0, (c - 0.4) / 0.35));
-          h.sprite.visible = c < 0.75;
-          h.sprite.scale.setScalar(h.spriteBase * sbState.scale * (c < 0.4 ? shrink : 0.25 + flash * 3));
-          h.sprite.material.opacity = 0.85 * (1 - flash);
-          if (h.light) h.light.intensity = 2.4 * (1 - 0.7 * Math.min(1, c / 0.5));
+          // the core contracts smoothly from the star's size to the horizon
+          const horizonR = horizonDisplayRadius(b, sb.solarMass);
+          const starR = b.displayRadius * sbState.scale;
+          const coreR = starR + (horizonR - starR) * collapseEase(c / 0.75);
+          const pulse = 1 + 0.05 * Math.sin(elapsed * 10) * Math.sin(Math.PI * c);
+          mesh.scale.setScalar(coreR / b.displayRadius);
+          mesh.visible = c < 0.95;
+          if (c > 0) mat.emissiveIntensity = 2.2 + 2.5 * Math.sin(Math.PI * Math.min(1, c / 0.5));
+          h.sprite.visible = c < 0.8;
+          h.sprite.scale.setScalar(h.spriteBase * (coreR / b.displayRadius) * pulse);
+          h.sprite.material.opacity = 0.85 * (1 - collapseEase((c - 0.25) / 0.5));
+          if (h.light) h.light.intensity = 2.4 * (1 - 0.7 * collapseEase(c / 0.6));
 
-          const k = (c - 0.38) / 0.52;
-          blackHole.shock.visible = k > 0 && k < 1;
-          if (blackHole.shock.visible) {
+          // subtle outer shell that swells, pulses and fades away
+          if (c > 0 && c < 1) {
+            shellOn = true;
             blackHole.shock.position.copy(groupOf(b.id).position);
-            blackHole.shock.scale.setScalar(b.displayRadius * (2 + k * 26));
-            blackHole.shock.material.opacity = Math.pow(1 - k, 1.5);
+            blackHole.shock.scale.setScalar(b.displayRadius * (2.5 + c * 9) * pulse);
+            blackHole.shock.material.opacity = 0.4 * Math.sin(Math.PI * c);
           }
 
-          const horizonR = horizonDisplayRadius(b, sb.solarMass);
-          blackHole.group.visible = c >= 0.5;
+          // event horizon, photon ring and accretion disk fade in around the shrinking core
+          const fade = collapseEase((c - 0.3) / 0.6);
+          blackHole.group.visible = fade > 0;
           if (blackHole.group.visible) {
             blackHole.group.position.copy(groupOf(b.id).position);
-            blackHole.group.scale.setScalar(horizonR);
-            blackHole.update(dt, elapsed, Math.min(1, (c - 0.5) / 0.3), camera);
+            blackHole.group.scale.setScalar(coreR * 1.01);
+            blackHole.update(dt, elapsed, fade, camera);
           }
 
-          const targetR = c >= 0.5 ? horizonR : b.displayRadius * sbState.scale * shrink;
-          sbState.visR += (targetR - sbState.visR) * ease;
+          sbState.visR += (coreR - sbState.visR) * ease;
         }
       }
+
+      // black hole presets replay their formation with the same collapseProgress
+      presetHoles.forEach((ph) => {
+        const p = selectedRef.current === ph.id ? clamp01(collapseRef.current) : 1;
+        const coreR = ph.r * (1 + 1.4 * (1 - collapseEase(p)));
+        ph.visR = coreR;
+        ph.hole.group.scale.setScalar(coreR);
+        ph.hole.update(dt, elapsed, collapseEase((p - 0.25) / 0.65), camera);
+        if (p > 0 && p < 1) {
+          shellOn = true;
+          const pulse = 1 + 0.05 * Math.sin(elapsed * 10);
+          blackHole.shock.position.copy(groupOf(ph.id).position);
+          // a glowing core that shrinks and dims as the horizon takes over
+          blackHole.shock.scale.setScalar(coreR * (4 + 2 * Math.sin(Math.PI * p)) * pulse);
+          blackHole.shock.material.opacity = 0.9 * Math.sin(Math.PI * Math.min(1, p / 0.8 + 0.12));
+        }
+      });
+      blackHole.shock.visible = shellOn;
 
       // camera follows the focused body between transitions
       const selBody = selectedRef.current ? BODIES.find((b) => b.id === selectedRef.current) ?? null : null;
@@ -581,7 +628,6 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
       controls.update();
 
       animators.forEach((fn) => fn(elapsed));
-      presetHoles.forEach((hole) => hole.update(dt, elapsed, 1, camera));
 
       // boiling star surfaces: the star in focus every frame, the rest in rotation
       const sel = selectedRef.current;
@@ -597,7 +643,7 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
         selBody && sbState.id === selBody.id && sbState.visR > 0
           ? sbState.visR
           : selBody
-            ? selBody.displayRadius * (selBody.blackHole ? BLACK_HOLE_DISPLAY_SCALE : 1)
+            ? presetHoles.find((ph) => ph.id === selBody.id)?.visR ?? selBody.displayRadius
             : 0;
 
       // probe placement
@@ -633,18 +679,52 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
         well.update(null, elapsed);
       }
 
-      // labels track live positions
-      BODIES.forEach((b, i) => {
+      // labels: the selected and hovered bodies always show theirs; the rest only where
+      // they fit without touching another label or sitting under a panel
+      if (frameNo++ % 20 === 0) {
+        const host = labelsHost.getBoundingClientRect();
+        hudBoxes = Array.from(document.querySelectorAll<HTMLElement>('[data-hud]')).map((el) => {
+          const r = el.getBoundingClientRect();
+          return { l: r.left - host.left, t: r.top - host.top, r: r.right - host.left, b: r.bottom - host.top };
+        });
+      }
+      const viewW = mount.clientWidth;
+      const viewH = mount.clientHeight;
+      const zoom = camera.position.distanceTo(controls.target);
+      placed.length = 0;
+      const selIdx = BODIES.findIndex((b) => b.id === selectedRef.current);
+      const hovIdx = BODIES.findIndex((b) => b.id === hovered);
+      const order = [selIdx, hovIdx, ...labelOrder];
+      const seen = new Set<number>();
+      for (const i of order) {
+        if (i < 0 || seen.has(i)) continue;
+        seen.add(i);
+        const b = BODIES[i];
         const el = labelEls[i];
-        if (!el) return;
+        const size = labelSizes[i];
+        if (!b || !el || !size) continue;
         tmp.copy(groupOf(b.id).position);
-        tmp.y += b.displayRadius + 1.1;
+        tmp.y += (presetHoles.find((ph) => ph.id === b.id)?.visR ?? b.displayRadius) + 1.1;
         tmp.project(camera);
-        const visible = tmp.z < 1;
-        el.style.display = visible ? 'block' : 'none';
-        el.style.left = `${(tmp.x * 0.5 + 0.5) * 100}%`;
-        el.style.top = `${(-tmp.y * 0.5 + 0.5) * 100}%`;
-      });
+        const px = (tmp.x * 0.5 + 0.5) * viewW;
+        const py = (-tmp.y * 0.5 + 0.5) * viewH;
+        const box: Box = { l: px - size.w / 2, t: py - size.h * 1.5, r: px + size.w / 2, b: py - size.h * 0.5 };
+        const forced = i === selIdx || i === hovIdx;
+        let show = tmp.z < 1;
+        if (show && !forced) {
+          const inner = b.orbitRadius !== undefined && b.orbitRadius < 25;
+          const planet = b.orbitRadius !== undefined;
+          if ((inner && zoom > 90) || (planet && zoom > 260)) show = false;
+          else if (box.l < 4 || box.r > viewW - 4 || box.t < 4 || box.b > viewH - 4) show = false;
+          else if (placed.some((o) => hits(box, o, 8)) || hudBoxes.some((o) => hits(box, o, 6))) show = false;
+        }
+        el.style.display = show ? 'block' : 'none';
+        if (show) {
+          el.style.left = `${px}px`;
+          el.style.top = `${py}px`;
+          placed.push(box);
+        }
+      }
 
       renderer.render(scene, camera);
     }

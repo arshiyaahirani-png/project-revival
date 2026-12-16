@@ -12,7 +12,7 @@ import {
   formatClock,
   formatSchwarzschild,
 } from '@/data/bodies';
-import { CircleDot, Gauge, Rocket, Hourglass, Scale, Ruler, X } from 'lucide-react';
+import { CircleDot, Gauge, Rocket, Hourglass, Scale, Ruler, Scaling, X } from 'lucide-react';
 
 interface Props {
   body: CelestialBody;
@@ -40,7 +40,7 @@ export default function TelemetryPanel({ body, onClose }: Props) {
 
   return (
     <div
-      className="w-full shrink-0 rounded-xl border border-cyan-400/25 bg-black/65 backdrop-blur-xl shadow-[0_0_40px_rgba(34,211,238,0.12)] overflow-hidden"
+      className="w-full shrink-0 rounded-xl border border-cyan-400/25 bg-black/70 backdrop-blur-xl shadow-[0_0_40px_rgba(34,211,238,0.12)] overflow-hidden"
       role="dialog"
       aria-label={`${body.name} telemetry`}
     >
@@ -83,6 +83,16 @@ export default function TelemetryPanel({ body, onClose }: Props) {
             : slowerPct < 1e-7
             ? `Gravitational time dilation on ${body.name} is negligible \u2014 surface clocks tick essentially in sync with Earth\u2019s.`
             : `Due to gravitational time dilation, clocks on ${body.name} run ${slowerPct.toPrecision(3)}% ${clock < earthClock ? 'slower' : 'faster'} than distant clocks \u2014 and a hair ${clock < earthClock ? 'slower' : 'faster'} than on Earth.`}
+        </div>
+        <div className="mt-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2.5">
+          <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.15em] text-slate-200">
+            <Scaling size={11} className="text-cyan-300" />
+            Visual Scale vs. Exact SI Math
+          </div>
+          <p className="mt-1 text-[10px] leading-relaxed text-slate-400">
+            3D sizes and distances are scaled so every body is easy to see. R{'\u209B'} = 2GM/c{'\u00B2'}, gravitational
+            time dilation and redshift are computed with exact SI constants.
+          </p>
         </div>
       </div>
     </div>

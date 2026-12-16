@@ -1,4 +1,4 @@
-import { Atom, RotateCcw, Sparkles } from 'lucide-react';
+import { Atom, CircleDot, Play, RotateCcw, Sparkles } from 'lucide-react';
 import {
   BLACK_HOLE_MSUN,
   CelestialBody,
@@ -8,6 +8,7 @@ import {
   SANDBOX_MIN_MSUN,
   SUPERGIANT_MSUN,
   SandboxState,
+  clamp01,
   clampSolarMass,
   formatSchwarzschild,
   stellarStage,
@@ -20,6 +21,9 @@ interface Props {
   body: CelestialBody;
   sandbox: SandboxState | null;
   onSolarMassChange: (solarMass: number) => void;
+  /** 0–1 progress of the collapse transition (1 = finished or not running). */
+  collapseProgress: number;
+  onReplayCollapse: () => void;
   onResetBody: () => void;
 }
 
@@ -38,21 +42,107 @@ const STAGE_STYLE: Record<string, string> = {
   'black-hole': 'border-fuchsia-400/50 bg-fuchsia-500/15 text-fuchsia-200',
 };
 
+const MODEL_NOTE =
+  'This is a simplified visual and interactive model. Real astrophysical black holes form through core-collapse supernovae, fallback, or compact binary mergers.';
+
+/** collapseProgress as a slim bar, so the transition reads as a process rather than a switch. */
+function CollapseProgressBar({ progress }: { progress: number }) {
+  const p = clamp01(progress);
+  const percent = Math.round(p * 100);
+  return (
+    <div className="px-4 pb-3">
+      <div className="mb-1.5 flex items-center justify-between text-[10px] uppercase tracking-[0.15em] text-slate-400">
+        <span>Collapse progress</span>
+        <span className="font-mono tabular-nums text-fuchsia-200">{percent}%</span>
+      </div>
+      <div
+        role="progressbar"
+        aria-label="Collapse progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+        className="h-1.5 w-full overflow-hidden rounded-full bg-white/10"
+      >
+        <div
+          className="h-full rounded-full bg-linear-to-r from-fuchsia-500 to-amber-300 shadow-[0_0_10px_rgba(232,121,249,0.6)]"
+          style={{ width: `${p * 100}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+const ACTION_BUTTON =
+  'flex w-full items-center justify-center gap-1.5 rounded-md border px-2 py-2 text-[10px] font-medium uppercase tracking-[0.15em] transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent';
+
+/** Formation replay for a catalog black hole (Sagittarius A*, M87*, Cygnus X-1). */
+export function BlackHoleFormationPanel({
+  body,
+  collapseProgress,
+  onReplayCollapse,
+}: {
+  body: CelestialBody;
+  collapseProgress: number;
+  onReplayCollapse: () => void;
+}) {
+  const forming = clamp01(collapseProgress) < 1;
+  return (
+    <section
+      aria-label="Black Hole Formation"
+      className="w-full shrink-0 overflow-hidden rounded-xl border border-fuchsia-400/25 bg-black/70 shadow-[0_0_40px_rgba(217,70,239,0.1)] backdrop-blur-xl"
+    >
+      <div className="h-px w-full bg-linear-to-r from-transparent via-fuchsia-400/70 to-transparent" />
+      <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3">
+        <div className="flex items-center gap-2">
+          <CircleDot size={15} className="shrink-0 text-fuchsia-300" />
+          <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-white/90">Black Hole Formation</h2>
+        </div>
+        <span className="rounded-full border border-fuchsia-400/50 bg-fuchsia-500/15 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.15em] text-fuchsia-200">
+          {forming ? 'Collapsing' : 'Horizon formed'}
+        </span>
+      </div>
+      <CollapseProgressBar progress={collapseProgress} />
+      <div className="px-4 pb-4">
+        <button
+          onClick={onReplayCollapse}
+          className={`${ACTION_BUTTON} border-fuchsia-400/40 bg-fuchsia-500/15 text-fuchsia-100 hover:bg-fuchsia-500/25`}
+        >
+          <Play size={11} />
+          Replay Collapse
+        </button>
+      </div>
+      <p className="border-t border-white/10 px-4 py-3 text-[10px] leading-relaxed text-slate-400">
+        The core of {body.name} contracts to its Schwarzschild radius of {formatSchwarzschild(body.rsM)} while the
+        horizon, photon ring and disk fade in. {MODEL_NOTE}
+      </p>
+    </section>
+  );
+}
+
 const pct = (m: number) => ((m - SANDBOX_MIN_MSUN) / (SANDBOX_MAX_MSUN - SANDBOX_MIN_MSUN)) * 100;
 
-export default function StellarCollapsePanel({ catalogBody, body, sandbox, onSolarMassChange, onResetBody }: Props) {
+export default function StellarCollapsePanel({
+  catalogBody,
+  body,
+  sandbox,
+  onSolarMassChange,
+  collapseProgress,
+  onReplayCollapse,
+  onResetBody,
+}: Props) {
   const catalogSolarMass = catalogBody.massKg / M_SUN_KG;
   const solarMass = clampSolarMass(sandbox?.solarMass ?? catalogSolarMass, catalogSolarMass);
   const collapsed = sandbox?.collapsed ?? false;
   const stage = stellarStage(solarMass, collapsed);
+  const collapsing = collapsed && clamp01(collapseProgress) < 1;
 
   return (
     <section
       aria-label="Stellar Mass & Collapse"
-      className="w-full shrink-0 overflow-hidden rounded-xl border border-fuchsia-400/25 bg-black/65 shadow-[0_0_40px_rgba(217,70,239,0.1)] backdrop-blur-xl"
+      className="w-full shrink-0 overflow-hidden rounded-xl border border-fuchsia-400/25 bg-black/70 shadow-[0_0_40px_rgba(217,70,239,0.1)] backdrop-blur-xl"
     >
       <div className="h-px w-full bg-linear-to-r from-transparent via-fuchsia-400/70 to-transparent" />
-      <div className="flex items-center gap-2 px-4 pt-3 pb-2">
+      <div className="flex items-center gap-2 px-4 pt-4 pb-3">
         <Atom size={15} className="shrink-0 text-fuchsia-300" />
         <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-white/90">
           Stellar Mass &amp; Collapse
@@ -64,7 +154,7 @@ export default function StellarCollapsePanel({ catalogBody, body, sandbox, onSol
           className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.15em] ${STAGE_STYLE[stage.key] ?? ''}`}
         >
           {collapsed && <Sparkles size={10} />}
-          {stage.label}
+          {collapsing ? 'Collapsing' : stage.label}
         </span>
         <span className="font-mono text-sm tabular-nums text-fuchsia-100">
           {solarMass.toFixed(1)} M{'\u2609'}
@@ -120,11 +210,21 @@ export default function StellarCollapsePanel({ catalogBody, body, sandbox, onSol
         ))}
       </div>
 
-      <div className="px-4 pb-3">
+      {collapsed && <CollapseProgressBar progress={collapseProgress} />}
+
+      <div className="grid grid-cols-2 gap-2 px-4 pb-4">
+        <button
+          onClick={onReplayCollapse}
+          disabled={!collapsed}
+          className={`${ACTION_BUTTON} border-fuchsia-400/40 bg-fuchsia-500/15 text-fuchsia-100 hover:bg-fuchsia-500/25`}
+        >
+          <Play size={11} />
+          Replay Collapse
+        </button>
         <button
           onClick={onResetBody}
           disabled={!sandbox}
-          className="flex w-full items-center justify-center gap-1.5 rounded-md border border-white/15 px-2 py-1.5 text-[10px] font-medium uppercase tracking-[0.15em] text-slate-100 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+          className={`${ACTION_BUTTON} border-white/15 text-slate-100 hover:bg-white/10`}
         >
           <RotateCcw size={11} />
           Reset Body
@@ -143,16 +243,18 @@ export default function StellarCollapsePanel({ catalogBody, body, sandbox, onSol
       </dl>
 
       <p className="px-4 pb-3 text-[10px] leading-relaxed text-slate-400">
-        {stage.detail}
+        {collapsing
+          ? 'The core is contracting toward its Schwarzschild radius while an outer shell is blown away.'
+          : stage.detail}
         {collapsed
           ? ' Reset Body brings the original star back.'
           : sandbox
             ? ' Radius follows R \u221D M^0.8 from the catalog size.'
             : ` Showing ${catalogBody.name}\u2019s catalog values.`}
       </p>
-      <p className="border-t border-white/10 px-4 py-2.5 text-[10px] leading-relaxed text-slate-500">
-        Note: the {BLACK_HOLE_MSUN} M{'\u2609'} point is a simplified interactive threshold; real stellar collapse depends on core
-        mass, mass loss and supernova physics.
+      <p className="border-t border-white/10 px-4 py-3 text-[10px] leading-relaxed text-slate-400">
+        {MODEL_NOTE} The {BLACK_HOLE_MSUN} M{'\u2609'} point is an interactive threshold; real collapse also depends on core mass and
+        mass loss.
       </p>
     </section>
   );

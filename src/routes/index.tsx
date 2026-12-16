@@ -1,9 +1,9 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { Magnet, Orbit } from "lucide-react";
-import { lazy, Suspense, useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useRef, useState } from "react";
 
 import DilationLab from "@/components/sim/DilationLab";
-import StellarCollapsePanel from "@/components/sim/StellarCollapsePanel";
+import StellarCollapsePanel, { BlackHoleFormationPanel } from "@/components/sim/StellarCollapsePanel";
 import SelectorBar from "@/components/sim/SelectorBar";
 import TelemetryPanel from "@/components/sim/TelemetryPanel";
 import {
@@ -12,8 +12,10 @@ import {
   M_SUN_KG,
   type SandboxState,
   clampSolarMass,
+  presetCollapseBody,
   sandboxBody,
 } from "@/data/bodies";
+import { useCollapseProgress } from "@/hooks/use-collapse-progress";
 
 // The 3D scene needs the browser (WebGL, canvas), so it loads only after the page is live.
 const Scene = lazy(() => import("@/components/sim/Scene"));
@@ -54,38 +56,73 @@ function Index() {
   const [probeDistance, setProbeDistance] = useState(4);
 
   const [sandbox, setSandbox] = useState<SandboxState | null>(null);
+  // mirrors of the latest values, so handlers can tell when the collapse threshold is crossed
+  const sandboxRef = useRef<SandboxState | null>(null);
+  const selectedRef = useRef<string | null>(null);
+  const updateSandbox = useCallback((next: SandboxState | null) => {
+    sandboxRef.current = next;
+    setSandbox(next);
+  }, []);
+
+  // one collapse run per trigger; a new nonce restarts collapseProgress from 0 (Replay Collapse)
+  const [collapseRun, setCollapseRun] = useState<{ bodyId: string; nonce: number } | null>(null);
+  const startCollapse = useCallback((bodyId: string) => {
+    setCollapseRun((prev) => ({ bodyId, nonce: (prev?.nonce ?? 0) + 1 }));
+  }, []);
+  const collapseProgress = useCollapseProgress(
+    collapseRun && collapseRun.bodyId === selected ? `${collapseRun.bodyId}:${collapseRun.nonce}` : null,
+  );
 
   const catalogBody = BODIES.find((b) => b.id === selected) ?? null;
   const activeSandbox = sandbox && sandbox.bodyId === selected ? sandbox : null;
-  // What the panels read: the catalog body, or its sandbox version once the mass slider moved.
+  // What the panels read: the catalog body, or its sandbox / mid-collapse version.
   const body =
     catalogBody && activeSandbox
-      ? sandboxBody(catalogBody, activeSandbox.solarMass, activeSandbox.collapsed)
-      : catalogBody;
+      ? sandboxBody(catalogBody, activeSandbox.solarMass, activeSandbox.collapsed, collapseProgress)
+      : catalogBody
+        ? presetCollapseBody(catalogBody, collapseProgress)
+        : null;
 
-  const handleSelect = useCallback((id: string | null) => {
-    setSelected(id);
-    setSandbox((prev) => (prev && prev.bodyId === id ? prev : null));
-  }, []);
+  const handleSelect = useCallback(
+    (id: string | null) => {
+      const changed = selectedRef.current !== id;
+      selectedRef.current = id;
+      setSelected(id);
+      const prev = sandboxRef.current;
+      updateSandbox(prev && prev.bodyId === id ? prev : null);
+      // selecting a black hole preset plays its formation
+      if (id && changed && BODIES.find((b) => b.id === id)?.blackHole) startCollapse(id);
+    },
+    [startCollapse, updateSandbox],
+  );
 
-  const handleSolarMass = useCallback((bodyId: string, value: number) => {
-    const catalog = BODIES.find((b) => b.id === bodyId);
-    if (!catalog) return;
-    const solarMass = clampSolarMass(value, catalog.massKg / M_SUN_KG);
-    setSandbox((prev) => ({
-      bodyId,
-      solarMass,
+  const handleSolarMass = useCallback(
+    (bodyId: string, value: number) => {
+      const catalog = BODIES.find((b) => b.id === bodyId);
+      if (!catalog) return;
+      const solarMass = clampSolarMass(value, catalog.massKg / M_SUN_KG);
+      const prev = sandboxRef.current;
+      const wasCollapsed = prev?.bodyId === bodyId && prev.collapsed;
       // once the core has collapsed it stays a black hole until Reset Body
-      collapsed:
-        (prev?.bodyId === bodyId && prev.collapsed) || solarMass >= BLACK_HOLE_MSUN,
-    }));
-  }, []);
+      const collapsed = wasCollapsed || solarMass >= BLACK_HOLE_MSUN;
+      updateSandbox({ bodyId, solarMass, collapsed });
+      if (collapsed && !wasCollapsed) startCollapse(bodyId);
+    },
+    [startCollapse, updateSandbox],
+  );
+
+  const handleResetBody = useCallback(() => {
+    updateSandbox(null);
+    setCollapseRun(null);
+  }, [updateSandbox]);
 
   const handleReset = useCallback(() => {
+    selectedRef.current = null;
     setSelected(null);
-    setSandbox(null);
+    updateSandbox(null);
+    setCollapseRun(null);
     setResetSignal((s) => s + 1);
-  }, []);
+  }, [updateSandbox]);
 
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-[#02030a] font-sans text-slate-200">
@@ -99,13 +136,14 @@ function Index() {
             orbitsPlaying={orbitsPlaying}
             probeDistance={probeDistance}
             sandbox={activeSandbox}
+            collapseProgress={collapseProgress}
           />
         </Suspense>
       </ClientOnly>
 
       {/* top title overlay */}
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between px-4 pt-4 sm:px-6">
-        <div>
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between px-4 pt-4 sm:px-6 sm:pt-6">
+        <div data-hud>
           <h1 className="text-xl font-bold tracking-[0.3em] text-white/90 sm:text-2xl">
             CHRONO<span className="text-cyan-400">HORIZON</span>
           </h1>
@@ -113,16 +151,10 @@ function Index() {
             AstroGPT &middot; Spacetime Telemetry
           </p>
         </div>
-        {body && (
-          <div className="hidden text-right md:block">
-            <div className="text-[10px] uppercase tracking-[0.3em] text-slate-500">Tracking</div>
-            <div className="font-mono text-sm text-cyan-300">{body.name}</div>
-          </div>
-        )}
       </header>
 
       {/* left-side toggles */}
-      <div className="absolute left-3 top-3 z-20 flex flex-col gap-2 sm:left-6 sm:top-24">
+      <div data-hud className="absolute left-4 top-[4.5rem] z-20 flex gap-2 sm:left-6 sm:top-24">
         <button
           onClick={() => setShowWell((v) => !v)}
           className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-medium tracking-wide backdrop-blur-xl transition-all duration-200 ${
@@ -150,7 +182,7 @@ function Index() {
       </div>
 
       {body && catalogBody && (
-        <div className="absolute right-3 top-3 z-20 flex max-h-[42dvh] w-[330px] max-w-[calc(100vw-24px)] flex-col gap-3 overflow-y-auto overflow-x-hidden rounded-xl [scrollbar-width:thin] sm:max-h-[calc(100dvh-5.5rem)]">
+        <div data-hud className="absolute right-4 top-[7.25rem] z-20 flex max-h-[36dvh] w-[330px] max-w-[calc(100vw-2rem)] flex-col gap-4 overflow-y-auto overflow-x-hidden rounded-xl [scrollbar-width:thin] sm:right-6 sm:top-6 sm:max-h-[calc(100dvh-8.5rem)] [@media(max-height:640px)]:[mask-image:linear-gradient(to_bottom,black_calc(100%-2rem),transparent)]">
           <TelemetryPanel body={body} onClose={handleReset} />
           {catalogBody.luminous && (
             <StellarCollapsePanel
@@ -158,7 +190,16 @@ function Index() {
               body={body}
               sandbox={activeSandbox}
               onSolarMassChange={(v) => handleSolarMass(catalogBody.id, v)}
-              onResetBody={() => setSandbox(null)}
+              collapseProgress={collapseProgress}
+              onReplayCollapse={() => startCollapse(catalogBody.id)}
+              onResetBody={handleResetBody}
+            />
+          )}
+          {catalogBody.blackHole && (
+            <BlackHoleFormationPanel
+              body={catalogBody}
+              collapseProgress={collapseProgress}
+              onReplayCollapse={() => startCollapse(catalogBody.id)}
             />
           )}
         </div>

@@ -6,6 +6,9 @@ import {
   redshift,
   formatLag,
   formatElapsed,
+  formatExact,
+  formatFactor,
+  referenceCheck,
   EARTH_MASS,
   EARTH_RADIUS,
 } from '@/data/bodies';
@@ -75,9 +78,10 @@ export default function DilationLab({ body, probeDistance, onProbeDistanceChange
   if (!body) return null;
 
   const lag = (refTimes['earth'] ?? 0) - probeTime;
+  const ref = referenceCheck(body.rsM, body.radiusM, probeDistance);
 
   return (
-    <div className="absolute left-3 bottom-20 z-20 w-[330px] max-w-[calc(100vw-24px)] rounded-xl border border-cyan-400/25 bg-black/65 backdrop-blur-xl shadow-[0_0_40px_rgba(34,211,238,0.12)] max-sm:max-h-[40dvh] sm:max-h-[calc(100dvh-16.5rem)] overflow-y-auto overflow-x-hidden [scrollbar-width:thin] sm:left-6">
+    <div data-hud className="absolute left-4 bottom-[5.5rem] z-20 w-[330px] max-w-[calc(100vw-2rem)] rounded-xl border border-cyan-400/25 bg-black/70 backdrop-blur-xl shadow-[0_0_40px_rgba(34,211,238,0.12)] max-sm:max-h-[calc(64dvh-14.5rem)] sm:max-h-[calc(100dvh-16.5rem)] overflow-y-auto overflow-x-hidden [scrollbar-width:thin] sm:left-6 sm:bottom-28 [@media(max-height:640px)]:[mask-image:linear-gradient(to_bottom,black_calc(100%-2rem),transparent)]">
       <div className="h-px w-full bg-linear-to-r from-transparent via-cyan-400/70 to-transparent" />
       <div className="flex items-center justify-between px-4 pt-3 pb-1">
         <div className="flex items-center gap-2">
@@ -151,7 +155,7 @@ export default function DilationLab({ body, probeDistance, onProbeDistanceChange
             <Gauge size={10} /> Redshift z
           </div>
           <div className="font-mono text-xs text-fuchsia-100 tabular-nums mt-0.5">
-            {z === 0 ? '0' : z < 1e-6 ? z.toExponential(3) : z.toFixed(9)}
+            {!Number.isFinite(z) ? '\u2014' : z === 0 ? '0' : z < 1e-6 ? z.toExponential(3) : z.toFixed(9)}
           </div>
         </div>
       </div>
@@ -177,6 +181,21 @@ export default function DilationLab({ body, probeDistance, onProbeDistanceChange
         <p className="mt-1.5 text-[10px] leading-relaxed text-slate-500">
           Drag outward to move the glowing probe away from {body.name}. Clocks tick faster the farther out it drifts.
         </p>
+        <div
+          role="group"
+          aria-label="Reference Check"
+          className="mt-3 rounded-lg border border-cyan-400/15 bg-cyan-500/5 px-2.5 py-2"
+        >
+          <div className="text-[9px] font-semibold uppercase tracking-[0.15em] text-cyan-300/80">Reference Check</div>
+          <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 font-mono text-[10px] tabular-nums">
+            <dt className="text-slate-400">R{'\u209B'} = 2GM/c{'\u00B2'}</dt>
+            <dd className="text-right text-slate-100">{formatExact(ref.rsM)} m</dd>
+            <dt className="text-slate-400">probe r</dt>
+            <dd className="text-right text-slate-100">{formatExact(ref.probeRadiusM)} m</dd>
+            <dt className="text-slate-400">{'\u221A'}(1 {'\u2212'} R{'\u209B'}/r)</dt>
+            <dd className="text-right text-slate-100">{formatFactor(ref.factor)}</dd>
+          </dl>
+        </div>
       </div>
     </div>
   );

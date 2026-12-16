@@ -635,6 +635,66 @@ export function formatSchwarzschild(m: number): string {
   return `${m.toExponential(3)} m`;
 }
 
+/* ---------- collapse transition ---------- */
+
+/** Length of the collapse animation; collapseProgress runs 0 → 1 over this time. */
+export const COLLAPSE_DURATION_MS = 2500;
+/** A black hole preset's formation replay starts with a core this many Rs wide. */
+export const PRESET_COLLAPSE_START_RS = 100;
+
+/** Clamps to 0–1; anything unusable counts as finished (1). */
+export function clamp01(v: number): number {
+  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+}
+
+/** Ease-in-out curve for collapseProgress (0 → 0, 1 → 1, no sudden starts or stops). */
+export function collapseEase(progress: number): number {
+  const p = clamp01(progress);
+  return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+}
+
+/** Core radius during collapse: eased, on a logarithmic scale, from the start radius down to Rs. */
+export function collapseRadius(startRadiusM: number, rsM: number, progress: number): number {
+  if (!Number.isFinite(rsM) || rsM <= 0) return 0;
+  const start = Number.isFinite(startRadiusM) && startRadiusM > rsM ? startRadiusM : rsM;
+  const e = collapseEase(progress);
+  return e >= 1 ? rsM : start * Math.pow(rsM / start, e);
+}
+
+/* ---------- reference check ---------- */
+
+export interface ReferenceCheck {
+  rsM: number;
+  probeRadiusM: number;
+  /** √(1 − Rs/r) at the probe. */
+  factor: number;
+  redshift: number;
+}
+
+/** Rs and the time-dilation factor at the probe radius; every value is finite. */
+export function referenceCheck(rsM: number, radiusM: number, probeDistance: number): ReferenceCheck {
+  const pos = (v: number, fallback: number) => (Number.isFinite(v) && v > 0 ? v : fallback);
+  const rs = pos(rsM, 0);
+  const probeRadiusM = pos(radiusM, 0) * pos(probeDistance, 1);
+  if (rs <= 0 || probeRadiusM <= 0) return { rsM: rs, probeRadiusM, factor: 1, redshift: 0 };
+  return {
+    rsM: rs,
+    probeRadiusM,
+    factor: dilationFactor(rs, probeRadiusM),
+    redshift: redshift(rs, probeRadiusM),
+  };
+}
+
+/** Scientific notation for the reference line; never prints NaN or Infinity. */
+export function formatExact(v: number, digits: number = 4): string {
+  return Number.isFinite(v) ? v.toExponential(digits) : '\u2014';
+}
+
+/** Dilation factor to 12 decimals; never prints NaN or Infinity. */
+export function formatFactor(v: number): string {
+  return Number.isFinite(v) ? v.toFixed(12) : '\u2014';
+}
+
 /* ---------- stellar mass & collapse sandbox ---------- */
 
 export const SANDBOX_MIN_MSUN = 1;
@@ -701,12 +761,30 @@ export function stellarStage(solarMass: number, collapsed: boolean): StellarStag
  * The selected star with its mass replaced by the sandbox value.
  * massKg = solarMass × M_SUN_KG and Rs = 2GM/c². While it is still a star its radius
  * follows the R ∝ M^0.8 scaling from its catalog size; once collapsed its radius is Rs.
+ * While the collapse transition runs (progress below 1) the core radius contracts
+ * smoothly from the star's size toward Rs, so dilation and redshift change without a jump.
  */
-export function sandboxBody(body: CelestialBody, solarMass: number, collapsed: boolean): CelestialBody {
+export function sandboxBody(
+  body: CelestialBody,
+  solarMass: number,
+  collapsed: boolean,
+  progress: number = 1,
+): CelestialBody {
   const catalogSolarMass = body.massKg / M_SUN_KG;
   const m = clampSolarMass(solarMass, catalogSolarMass);
   const massKg = m * M_SUN_KG;
   const rsM = schwarzschildRadius(massKg);
+  if (collapsed && clamp01(progress) < 1) {
+    const starRadiusM = body.radiusM * Math.pow(m / catalogSolarMass, 0.8);
+    return {
+      ...body,
+      massKg,
+      rsM,
+      radiusM: collapseRadius(starRadiusM, rsM, progress),
+      classification: 'Collapsing Core',
+      description: `The core of ${body.name} can no longer hold itself up and is falling inward toward its Schwarzschild radius of ${formatSchwarzschild(rsM)}.`,
+    };
+  }
   if (collapsed) {
     return {
       ...body,
@@ -720,6 +798,16 @@ export function sandboxBody(body: CelestialBody, solarMass: number, collapsed: b
   }
   const radiusM = body.radiusM * Math.pow(m / catalogSolarMass, 0.8);
   return { ...body, massKg, rsM, radiusM };
+}
+
+/** A catalog black hole while its formation replay runs: the core contracts toward Rs. */
+export function presetCollapseBody(body: CelestialBody, progress: number): CelestialBody {
+  if (!body.blackHole || clamp01(progress) >= 1) return body;
+  return {
+    ...body,
+    radiusM: collapseRadius(body.rsM * PRESET_COLLAPSE_START_RS, body.rsM, progress),
+    collapsed: false,
+  };
 }
 
 /** How much larger or smaller the star is drawn at a sandbox mass (1 = catalog size). */

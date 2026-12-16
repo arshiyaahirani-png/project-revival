@@ -12,8 +12,10 @@ export function buildBlackHole(haloColor: string = '#ff9a4a') {
 
   // event horizon: a sphere that emits and reflects nothing
   const horizonGeo = new THREE.SphereGeometry(1, 64, 64);
-  const horizonMat = new THREE.MeshBasicMaterial({ color: 0x000000, fog: false });
+  const horizonMat = new THREE.MeshBasicMaterial({ color: 0x000000, fog: false, transparent: true });
   const horizon = new THREE.Mesh(horizonGeo, horizonMat);
+  // drawn before the ring and disk so it hides only what is behind it
+  horizon.renderOrder = -1;
   group.add(horizon);
 
   // photon ring: always faces the camera, hugging the horizon
@@ -81,10 +83,11 @@ export function buildBlackHole(haloColor: string = '#ff9a4a') {
 
   disposables.push(horizonGeo, horizonMat, ringTex, ringMat, diskGeo, diskTex, diskMat, haloTex, haloMat, shockTex, shockMat);
 
-  /** fade: 0–1 as the black hole emerges from the supernova. */
+  /** fade: 0–1 as the horizon, photon ring and disk fade in during collapse. */
   function update(dt: number, t: number, fade: number, _camera: THREE.Camera) {
     disk.rotation.z += dt * 0.35;
     const flicker = 0.9 + Math.sin(t * 2.3) * 0.06 + Math.sin(t * 5.1) * 0.04;
+    horizonMat.opacity = fade;
     diskMat.opacity = fade * flicker;
     ringMat.opacity = fade;
     haloMat.opacity = fade * 0.35;

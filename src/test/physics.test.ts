@@ -3,8 +3,15 @@ import { describe, expect, it } from "vitest";
 import {
   BLACK_HOLE_MSUN,
   BODIES,
+  COLLAPSE_DURATION_MS,
   M_SUN_KG,
   clampSolarMass,
+  collapseEase,
+  collapseRadius,
+  formatExact,
+  formatFactor,
+  presetCollapseBody,
+  referenceCheck,
   sandboxBody,
   schwarzschildRadius,
   stellarStage,
@@ -159,5 +166,82 @@ describe("black hole case studies", () => {
 
   it("offers no mass sandbox for black holes (only luminous stars get it)", () => {
     expect(BODIES.filter((b) => b.blackHole).every((b) => !b.luminous)).toBe(true);
+  });
+});
+
+describe("collapse transition", () => {
+  const sun = BODIES.find((b) => b.id === "sun")!;
+
+  it("runs collapseProgress over about 2.5 seconds", () => {
+    expect(COLLAPSE_DURATION_MS).toBe(2500);
+  });
+
+  it("contracts the core from the star's radius to Rs without a jump", () => {
+    expect(collapseRadius(1e9, 1e4, 0)).toBe(1e9);
+    expect(collapseRadius(1e9, 1e4, 1)).toBe(1e4);
+    let last = Infinity;
+    for (let i = 0; i <= 50; i++) {
+      const r = collapseRadius(1e9, 1e4, i / 50);
+      expect(r).toBeLessThanOrEqual(last);
+      // no step shrinks the core by more than half: smooth, not a pop
+      if (i > 0) expect(r / last).toBeGreaterThan(0.5);
+      last = r;
+    }
+  });
+
+  it("never returns NaN for bad input", () => {
+    expect(collapseRadius(Number.NaN, 1e4, 0.5)).toBe(1e4);
+    expect(collapseRadius(1e9, 0, 0.5)).toBe(0);
+    expect(Number.isFinite(collapseRadius(1e9, 1e4, Number.NaN))).toBe(true);
+    expect(collapseEase(-3)).toBe(0);
+    expect(collapseEase(9)).toBe(1);
+  });
+
+  it("slows the probe clock and raises redshift steadily while a star collapses", () => {
+    let lastFactor = 1;
+    let lastZ = -1;
+    for (let i = 0; i <= 20; i++) {
+      const b = sandboxBody(sun, 30, true, i / 20);
+      const f = dilationFactor(b.rsM, b.radiusM * 4);
+      const z = redshift(b.rsM, b.radiusM * 4);
+      expect(Number.isFinite(f) && Number.isFinite(z)).toBe(true);
+      expect(f).toBeLessThanOrEqual(lastFactor);
+      expect(z).toBeGreaterThanOrEqual(lastZ);
+      lastFactor = f;
+      lastZ = z;
+    }
+    expect(sandboxBody(sun, 30, true, 0.5).collapsed).toBeUndefined();
+    expect(sandboxBody(sun, 30, true, 1).collapsed).toBe(true);
+    expect(lastFactor).toBeCloseTo(Math.sqrt(0.75), 12);
+  });
+
+  it("replays a black hole preset's formation down to its catalog horizon", () => {
+    const hole = BODIES.find((b) => b.id === "cygnus-x1")!;
+    expect(presetCollapseBody(hole, 0).radiusM).toBeCloseTo(hole.rsM * 100, 3);
+    expect(presetCollapseBody(hole, 1)).toBe(hole);
+    expect(presetCollapseBody(sun, 0.3)).toBe(sun);
+  });
+});
+
+describe("reference check", () => {
+  it("reports Rs and √(1 − Rs/r) at the probe radius", () => {
+    const sun = BODIES.find((b) => b.id === "sun")!;
+    const ref = referenceCheck(sun.rsM, sun.radiusM, 4);
+    expect(ref.rsM).toBe(2953);
+    expect(ref.probeRadiusM).toBe(6.9634e8 * 4);
+    expect(ref.factor).toBeCloseTo(Math.sqrt(1 - 2953 / (6.9634e8 * 4)), 15);
+  });
+
+  it("never shows NaN or Infinity, for every body and for broken input", () => {
+    for (const b of BODIES) {
+      for (const d of [1.2, 4, 60]) {
+        const ref = referenceCheck(b.rsM, b.radiusM, d);
+        const text = [formatExact(ref.rsM), formatExact(ref.probeRadiusM), formatFactor(ref.factor), formatExact(ref.redshift)].join(" ");
+        expect(text).not.toMatch(/NaN|Infinity/);
+      }
+    }
+    const bad = referenceCheck(Number.NaN, 0, Number.POSITIVE_INFINITY);
+    expect(bad).toEqual({ rsM: 0, probeRadiusM: 0, factor: 1, redshift: 0 });
+    expect(formatFactor(Number.NaN) + formatExact(Number.POSITIVE_INFINITY)).not.toMatch(/NaN|Infinity/);
   });
 });
