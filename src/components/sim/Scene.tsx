@@ -29,6 +29,8 @@ interface SceneProps {
   sandbox: SandboxState | null;
   /** 0–1 progress of the running collapse transition for the selected body (1 = finished). */
   collapseProgress: number;
+  /** Visual-only size mode; never changes SI values. */
+  compactSizes: boolean;
 }
 
 /* ---------------- Starfield ---------------- */
@@ -71,7 +73,7 @@ function buildStarfield(scene: THREE.Scene, disposables: Array<{ dispose: () => 
 
 /* ---------------- Component ---------------- */
 
-export default function Scene({ selected, onSelect, resetSignal, showWell, orbitsPlaying, probeDistance, sandbox, collapseProgress }: SceneProps) {
+export default function Scene({ selected, onSelect, resetSignal, showWell, orbitsPlaying, probeDistance, sandbox, collapseProgress, compactSizes }: SceneProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const labelsHostRef = useRef<HTMLDivElement>(null);
   const cameraApiRef = useRef<{ focus: (id: string | null) => void } | null>(null);
@@ -87,6 +89,8 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
   sandboxRef.current = sandbox;
   const collapseRef = useRef(collapseProgress);
   collapseRef.current = collapseProgress;
+  const compactSizesRef = useRef(compactSizes);
+  compactSizesRef.current = compactSizes;
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
@@ -309,6 +313,7 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
     disposables.push(...blackHole.disposables);
     const sbState = { id: null as string | null, scale: 1, visR: 0 };
     let starCursor = 0;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     function restoreStar(id: string | null) {
       blackHole.group.visible = false;
@@ -372,10 +377,11 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
     const labelEls = BODIES.map((b) => {
       const el = document.createElement('div');
       el.className =
-        'pointer-events-auto absolute cursor-pointer select-none whitespace-nowrap px-2 py-0.5 text-[10px] font-medium tracking-[0.18em] uppercase text-cyan-100/85 bg-black/40 border border-cyan-400/25 rounded-sm backdrop-blur-xs transition-colors duration-200 hover:bg-cyan-500/25 hover:border-cyan-300/70 hover:text-white';
+        'pointer-events-auto absolute cursor-pointer select-none whitespace-nowrap px-1.5 py-px text-[8px] font-medium tracking-[0.06em] uppercase text-cyan-100/85 bg-black/40 border border-cyan-400/25 rounded-sm backdrop-blur-xs transition-colors duration-200 hover:bg-cyan-500/25 hover:border-cyan-300/70 hover:text-white';
       el.style.cssText += 'transform:translate(-50%,-150%);text-shadow:0 0 8px rgba(0,255,255,0.45);';
       el.textContent = b.name;
       el.dataset['bodyId'] = b.id;
+      if (b.id === 'betelgeuse') el.title = 'Try collapsing me into a black hole';
       labelsHost.appendChild(el);
       return el;
     });
@@ -517,6 +523,13 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
 
       // stellar mass & collapse sandbox: resize, tint and (past the threshold) collapse the star
       const sb = sandboxRef.current;
+      const visualScale = compactSizesRef.current ? 0.65 : 1;
+      BODIES.forEach((b) => groupOf(b.id).scale.setScalar(visualScale));
+      const guideStar = starHandles['betelgeuse'];
+      if (guideStar && sb?.bodyId !== 'betelgeuse') {
+        guideStar.sprite.material.opacity = reducedMotion.matches ? 0.85 : 0.78 + 0.12 * Math.sin(elapsed * 1.7);
+        guideStar.sprite.scale.setScalar(guideStar.spriteBase * (reducedMotion.matches ? 1 : 1 + 0.025 * Math.sin(elapsed * 1.7)));
+      }
       const sbId = sb?.bodyId ?? null;
       let shellOn = false;
       if (sbState.id !== sbId) {
@@ -563,7 +576,7 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
           if (c > 0 && c < 1) {
             shellOn = true;
             blackHole.shock.position.copy(groupOf(b.id).position);
-            blackHole.shock.scale.setScalar(b.displayRadius * (2.5 + c * 9) * pulse);
+            blackHole.shock.scale.setScalar(b.displayRadius * (2.5 + c * 9) * pulse * visualScale);
             blackHole.shock.material.opacity = 0.4 * Math.sin(Math.PI * c);
           }
 
@@ -572,7 +585,7 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
           blackHole.group.visible = fade > 0;
           if (blackHole.group.visible) {
             blackHole.group.position.copy(groupOf(b.id).position);
-            blackHole.group.scale.setScalar(coreR * 1.01);
+            blackHole.group.scale.setScalar(coreR * 1.01 * visualScale);
             blackHole.update(dt, elapsed, fade, camera);
           }
 
@@ -592,7 +605,7 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
           const pulse = 1 + 0.05 * Math.sin(elapsed * 10);
           blackHole.shock.position.copy(groupOf(ph.id).position);
           // a glowing core that shrinks and dims as the horizon takes over
-          blackHole.shock.scale.setScalar(coreR * (4 + 2 * Math.sin(Math.PI * p)) * pulse);
+          blackHole.shock.scale.setScalar(coreR * (4 + 2 * Math.sin(Math.PI * p)) * pulse * visualScale);
           blackHole.shock.material.opacity = 0.9 * Math.sin(Math.PI * Math.min(1, p / 0.8 + 0.12));
         }
       });
@@ -649,11 +662,11 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
       // probe placement
       if (selBody) {
         const p = groupOf(selBody.id).position;
-        const dist = selR * Math.max(1.15, probeDistanceRef.current);
+        const dist = selR * visualScale * Math.max(1.15, probeDistanceRef.current);
         probe.position.copy(p).addScaledVector(PROBE_DIR, dist);
         probe.visible = true;
         tether.visible = true;
-        probeAnchor.copy(p).addScaledVector(PROBE_DIR, selR * 1.02);
+        probeAnchor.copy(p).addScaledVector(PROBE_DIR, selR * 1.02 * visualScale);
         const tArr = tetherGeo.getAttribute('position') as THREE.BufferAttribute;
         (tArr.array as Float32Array).set([probeAnchor.x, probeAnchor.y, probeAnchor.z, probe.position.x, probe.position.y, probe.position.z]);
         tArr.needsUpdate = true;
@@ -683,7 +696,7 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
       // they fit without touching another label or sitting under a panel
       if (frameNo++ % 20 === 0) {
         const host = labelsHost.getBoundingClientRect();
-        hudBoxes = Array.from(document.querySelectorAll<HTMLElement>('[data-hud]')).map((el) => {
+        hudBoxes = Array.from(document.querySelectorAll<HTMLElement>('[data-hud]')).filter((el) => el.getClientRects().length > 0).map((el) => {
           const r = el.getBoundingClientRect();
           return { l: r.left - host.left, t: r.top - host.top, r: r.right - host.left, b: r.bottom - host.top };
         });
@@ -704,13 +717,25 @@ export default function Scene({ selected, onSelect, resetSignal, showWell, orbit
         const size = labelSizes[i];
         if (!b || !el || !size) continue;
         tmp.copy(groupOf(b.id).position);
-        tmp.y += (presetHoles.find((ph) => ph.id === b.id)?.visR ?? b.displayRadius) + 1.1;
+        tmp.y += (presetHoles.find((ph) => ph.id === b.id)?.visR ?? b.displayRadius) * visualScale + 1.1;
         tmp.project(camera);
-        const px = (tmp.x * 0.5 + 0.5) * viewW;
-        const py = (-tmp.y * 0.5 + 0.5) * viewH;
-        const box: Box = { l: px - size.w / 2, t: py - size.h * 1.5, r: px + size.w / 2, b: py - size.h * 0.5 };
+        let px = (tmp.x * 0.5 + 0.5) * viewW;
+        let py = (-tmp.y * 0.5 + 0.5) * viewH;
+        const boxAt = (x: number, y: number): Box => ({ l: x - size.w / 2, t: y - size.h * 1.5, r: x + size.w / 2, b: y - size.h * 0.5 });
+        let box = boxAt(px, py);
+        const clear = (candidate: Box) => candidate.l >= 8 && candidate.r <= viewW - 8 && candidate.t >= 8 && candidate.b <= viewH - 8 && !placed.some((o) => hits(candidate, o, 6)) && !hudBoxes.some((o) => hits(candidate, o, 8));
         const forced = i === selIdx || i === hovIdx;
-        let show = tmp.z < 1;
+        let show = tmp.z > -1 && tmp.z < 1;
+        if (show && forced && !clear(box)) {
+          const positions = [[0, -28], [0, 32], [-70, 0], [70, 0], [0, -64], [0, 64]];
+          for (const [dx = 0, dy = 0] of positions) {
+            const x = Math.max(size.w / 2 + 8, Math.min(viewW - size.w / 2 - 8, px + dx));
+            const y = Math.max(size.h * 1.5 + 8, Math.min(viewH - 8, py + dy));
+            const candidate = boxAt(x, y);
+            if (clear(candidate)) { px = x; py = y; box = candidate; break; }
+          }
+        }
+        if (!clear(box)) show = false;
         if (show && !forced) {
           const inner = b.orbitRadius !== undefined && b.orbitRadius < 25;
           const planet = b.orbitRadius !== undefined;

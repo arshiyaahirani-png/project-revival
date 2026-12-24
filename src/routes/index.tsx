@@ -1,11 +1,13 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { Magnet, Orbit } from "lucide-react";
-import { lazy, Suspense, useCallback, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 
 import DilationLab from "@/components/sim/DilationLab";
 import StellarCollapsePanel, { BlackHoleFormationPanel } from "@/components/sim/StellarCollapsePanel";
 import SelectorBar from "@/components/sim/SelectorBar";
 import TelemetryPanel from "@/components/sim/TelemetryPanel";
+import ExplorationGuide from "@/components/sim/ExplorationGuide";
+import { discover, EMPTY_DISCOVERY } from "@/data/discovery";
 import {
   BLACK_HOLE_MSUN,
   BODIES,
@@ -54,6 +56,9 @@ function Index() {
   const [showWell, setShowWell] = useState(true);
   const [orbitsPlaying, setOrbitsPlaying] = useState(true);
   const [probeDistance, setProbeDistance] = useState(4);
+  const [discovery, setDiscovery] = useState(EMPTY_DISCOVERY);
+  const [panelTab, setPanelTab] = useState<'telemetry' | 'lab'>('telemetry');
+  const [compactSizes, setCompactSizes] = useState(false);
 
   const [sandbox, setSandbox] = useState<SandboxState | null>(null);
   // mirrors of the latest values, so handlers can tell when the collapse threshold is crossed
@@ -72,6 +77,11 @@ function Index() {
   const collapseProgress = useCollapseProgress(
     collapseRun && collapseRun.bodyId === selected ? `${collapseRun.bodyId}:${collapseRun.nonce}` : null,
   );
+  useEffect(() => {
+    if (collapseProgress === 1 && sandbox?.collapsed && collapseRun?.bodyId === sandbox.bodyId) {
+      setDiscovery((prev) => discover(prev, 'collapse'));
+    }
+  }, [collapseProgress, sandbox, collapseRun]);
 
   const catalogBody = BODIES.find((b) => b.id === selected) ?? null;
   const activeSandbox = sandbox && sandbox.bodyId === selected ? sandbox : null;
@@ -88,6 +98,10 @@ function Index() {
       const changed = selectedRef.current !== id;
       selectedRef.current = id;
       setSelected(id);
+      setPanelTab('telemetry');
+      if (BODIES.find((b) => b.id === id)?.orbitRadius !== undefined) {
+        setDiscovery((prev) => discover(prev, 'planet'));
+      }
       const prev = sandboxRef.current;
       updateSandbox(prev && prev.bodyId === id ? prev : null);
       // selecting a black hole preset plays its formation
@@ -125,7 +139,7 @@ function Index() {
   }, [updateSandbox]);
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-[#02030a] font-sans text-slate-200">
+    <main className="sim-app relative h-dvh w-screen overflow-hidden bg-[#02030a] font-sans text-slate-200">
       <ClientOnly fallback={<SceneFallback />}>
         <Suspense fallback={<SceneFallback />}>
           <Scene
@@ -137,6 +151,7 @@ function Index() {
             probeDistance={probeDistance}
             sandbox={activeSandbox}
             collapseProgress={collapseProgress}
+            compactSizes={compactSizes}
           />
         </Suspense>
       </ClientOnly>
@@ -154,7 +169,7 @@ function Index() {
       </header>
 
       {/* left-side toggles */}
-      <div data-hud className="absolute left-4 top-[4.5rem] z-20 flex gap-2 sm:left-6 sm:top-24">
+      <div data-hud className="sim-controls absolute left-4 top-[4.5rem] z-20 flex gap-2 sm:left-6 sm:top-24">
         <button
           onClick={() => setShowWell((v) => !v)}
           className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-medium tracking-wide backdrop-blur-xl transition-all duration-200 ${
@@ -181,8 +196,23 @@ function Index() {
         </button>
       </div>
 
-      {body && catalogBody && (
-        <div data-hud className="absolute right-4 top-[7.25rem] z-20 flex max-h-[36dvh] w-[330px] max-w-[calc(100vw-2rem)] flex-col gap-4 overflow-y-auto overflow-x-hidden rounded-xl [scrollbar-width:thin] sm:right-6 sm:top-6 sm:max-h-[calc(100dvh-8.5rem)] [@media(max-height:640px)]:[mask-image:linear-gradient(to_bottom,black_calc(100%-2rem),transparent)]">
+      <ExplorationGuide discovery={discovery} compactSizes={compactSizes} onSizeModeChange={() => setCompactSizes((v) => !v)} onInspect={() => handleSelect('earth')}
+        onCompare={() => {
+          if (!body) handleSelect('earth');
+          setPanelTab('lab');
+          setDiscovery((prev) => discover(prev, 'compare'));
+        }}
+        onTryCollapse={() => handleSelect('betelgeuse')} />
+
+      {body && catalogBody && <section className="sim-panels" data-panel-tab={panelTab} aria-label="Active body panels">
+        <div data-hud className="sim-panel-tabs" role="tablist" aria-label="Body details">
+          <button role="tab" aria-selected={panelTab === 'telemetry'} onClick={() => setPanelTab('telemetry')}>Telemetry &amp; Collapse</button>
+          <button role="tab" aria-selected={panelTab === 'lab'} onClick={() => {
+            setPanelTab('lab');
+            setDiscovery((prev) => discover(prev, 'compare'));
+          }}>Dilation Lab</button>
+        </div>
+        <div data-hud className="sim-telemetry absolute right-4 top-[7.25rem] z-20 flex max-h-[36dvh] w-[330px] max-w-[calc(100vw-2rem)] flex-col gap-4 overflow-y-auto overflow-x-hidden rounded-xl [scrollbar-width:thin] sm:right-6 sm:top-6 sm:max-h-[calc(100dvh-8.5rem)]">
           <TelemetryPanel body={body} onClose={handleReset} />
           {catalogBody.luminous && (
             <StellarCollapsePanel
@@ -203,14 +233,14 @@ function Index() {
             />
           )}
         </div>
-      )}
-      {body && (
+        <div className="sim-lab">
         <DilationLab
           body={body}
           probeDistance={probeDistance}
           onProbeDistanceChange={setProbeDistance}
         />
-      )}
+        </div>
+      </section>}
 
       <SelectorBar selected={selected} onSelect={handleSelect} onReset={handleReset} />
     </main>
